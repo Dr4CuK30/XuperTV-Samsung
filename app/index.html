@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1920, user-scalable=no">
+  <title>Faro TV</title>
+  <link rel="stylesheet" href="css/style.css">
+  <!-- API de Samsung: solo existe dentro del televisor -->
+  <script src="$WEBAPIS/webapis/webapis.js"></script>
+</head>
+<body>
+  <!-- AVPlay dibuja el video en este objeto, detrás de la interfaz -->
+  <object id="avplayer" type="application/avplayer"></object>
+  <video id="html5player"></video>
+
+  <div id="browse" class="screen">
+    <aside>
+      <h1>Faro TV</h1>
+      <button id="btn-lists" class="focusable side-btn">Listas M3U</button>
+      <div id="categories"></div>
+    </aside>
+    <main>
+      <header><h2 id="section-title"></h2><span id="section-count"></span></header>
+      <div id="grid"></div>
+    </main>
+  </div>
+
+  <div id="lists" class="screen hidden">
+    <div class="panel">
+      <h2>Listas M3U</h2>
+      <p>Agrega la URL de una lista cuyo contenido tengas derecho a ver.</p>
+      <input id="list-url" class="focusable" type="url" placeholder="https://ejemplo.org/lista.m3u">
+      <button id="btn-add" class="focusable">Agregar</button>
+      <p id="list-status" role="status"></p>
+      <div id="list-items"></div>
+      <button id="btn-close-lists" class="focusable">Volver</button>
+    </div>
+  </div>
+
+  <div id="player" class="screen hidden">
+    <div id="player-message"></div>
+    <div id="osd">
+      <div id="osd-title"></div>
+      <div id="osd-bar"><div id="osd-progress"></div></div>
+      <div id="osd-row"><span id="osd-state"></span><span id="osd-time"></span></div>
+      <div id="osd-help">OK: pausa · ◀ ▶: saltar 10 s · ▲ ▼: canal anterior / siguiente · Volver: salir</div>
+    </div>
+  </div>
+
+  <script src="data/open-catalog.js"></script>
+  <script src="js/platform.js"></script>
+  <script src="js/m3u.js"></script>
+  <script src="js/sources.js"></script>
+  <script src="js/navigation.js"></script>
+  <script src="js/player.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

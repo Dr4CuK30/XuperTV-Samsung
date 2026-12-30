@@ -1,0 +1,8 @@
+dist/
+.DS_Store
+*.wgt
+*.p12
+*.pwd
+*.crt
+*.csr
+.claude/
