@@ -11,6 +11,7 @@
   var PORTAL_CODE = 'masnew';
   var APP_ID = 'com.android.msandroid';
   var APK_VERSION = '49920';
+  var APK_VER_HEADER = '49920';
   var SPKG_VER = '2024-12-06 10:43:45_33_13_';
   var CLIENT_META_SALT = '213f24ac-14b7-4c03-a209-383ead1b014f';
   var USER_AGENT = 'okhttp/3.12.12';
@@ -35,6 +36,21 @@
   var SESSION_KEY = 'faro.magis.session';
   var SEEDS_KEY = 'faro.magis.seeds';
   var SESSION_MAX_AGE = 216e5;
+
+  var debugEl = null;
+  var debugLines = [];
+  function dbg(msg) {
+    console.log('[magis] ' + msg);
+    debugLines.push(new Date().toLocaleTimeString() + ' ' + msg);
+    if (debugLines.length > 15) debugLines.shift();
+    if (!debugEl) {
+      debugEl = document.createElement('div');
+      debugEl.id = 'magis-debug';
+      debugEl.style.cssText = 'position:fixed;bottom:0;left:280px;right:0;z-index:9999;background:rgba(0,0,0,0.85);color:#0f0;font:14px monospace;padding:8px;max-height:300px;overflow-y:auto;pointer-events:none;';
+      document.body.appendChild(debugEl);
+    }
+    debugEl.textContent = debugLines.join('\n');
+  }
 
   var session = { sn: '', userId: '', userToken: '', snToken: '', ready: false, usesSeed: false, isShared: false, at: 0 };
   var seedPool = [];
@@ -91,6 +107,19 @@
     xhr.send();
   }
 
+  var dohCache = {};
+  var DOH_TTL = 300000;
+
+  function resolveHost(hostname, cb) {
+    var cached = dohCache[hostname];
+    if (cached && Date.now() - cached.at < DOH_TTL) return cb(null, cached.ip);
+    resolveDoH(hostname, function (err, ip) {
+      if (err) return cb(err);
+      dohCache[hostname] = { ip: ip, at: Date.now() };
+      cb(null, ip);
+    });
+  }
+
   function postPortal(action, body, cb) {
     var bodyStr;
     try { bodyStr = encrypt(body); } catch (e) { return cb(e); }
@@ -105,51 +134,65 @@
     var done = false;
     var lastErr = null;
 
-    function tryHost() {
-      if (done || idx >= hosts.length) { if (!done) { done = true; cb(lastErr || new Error('portal no respondió')); } return; }
-      var host = hosts[idx++];
+    function sendRequest(target, host, proto, onFail) {
+      if (done) return;
       var traceId = uuidV4();
       var clientMeta = window.MD5(traceId + CLIENT_META_SALT);
-
-      var tryProtocol = function (proto) {
+      var url = proto + '://' + target + '/api/portalCore/' + action;
+      dbg('POST ' + proto + '://' + target.substring(0, 20) + '... /' + action);
+      var xhr = new XMLHttpRequest();
+      xhr.open('POST', url, true);
+      xhr.setRequestHeader('apk', APP_ID);
+      xhr.setRequestHeader('apkVer', APK_VER_HEADER);
+      xhr.setRequestHeader('spkgVer', SPKG_VER);
+      xhr.setRequestHeader('X-Request-Trace', traceId);
+      xhr.setRequestHeader('X-Client-Meta', clientMeta);
+      xhr.setRequestHeader('Content-Type', 'application/json;charset=utf-8');
+      if (target !== host) xhr.setRequestHeader('Host', host);
+      xhr.timeout = 8000;
+      xhr.onload = function () {
         if (done) return;
-        var url = proto + '://' + host + '/api/portalCore/' + action;
-        var xhr = new XMLHttpRequest();
-        xhr.open('POST', url, true);
-        xhr.setRequestHeader('apk', APP_ID);
-        xhr.setRequestHeader('apkVer', APK_VERSION);
-        xhr.setRequestHeader('spkgVer', SPKG_VER);
-        xhr.setRequestHeader('X-Request-Trace', traceId);
-        xhr.setRequestHeader('X-Client-Meta', clientMeta);
-        xhr.setRequestHeader('Content-Type', 'application/json;charset=utf-8');
-        xhr.timeout = 8000;
-        xhr.onload = function () {
-          if (done) return;
-          try {
-            var resp = JSON.parse(xhr.responseText);
-            var rc = resp.returnCode == null ? '' : String(resp.returnCode);
-            if (rc !== '' && rc !== '0') {
-              var err = new Error(action + ' -> ' + rc + ' ' + text(resp.errorMessage));
-              err.portalCode = rc;
-              if (rc === GEO_BLOCKED || SESSION_DEAD[rc]) { done = true; return cb(err); }
-              lastErr = err;
-              tryHost();
-              return;
-            }
-            done = true;
-            preferredHost = host;
-            if (typeof resp.data === 'string' && resp.data !== '') {
-              try { return cb(null, decrypt(resp.data)); } catch (de) { lastErr = de; tryHost(); return; }
-            }
-            cb(null, resp.data != null ? resp.data : resp);
-          } catch (pe) { lastErr = pe; tryHost(); }
-        };
-        xhr.onerror = function () { if (!done) { lastErr = new Error('network error on ' + host); tryHost(); } };
-        xhr.ontimeout = function () { if (!done) { lastErr = new Error('timeout on ' + host); tryHost(); } };
-        xhr.send(bodyStr);
+        try {
+          var resp = JSON.parse(xhr.responseText);
+          var rc = resp.returnCode == null ? '' : String(resp.returnCode);
+          if (rc !== '' && rc !== '0') {
+            var err = new Error(action + ' -> ' + rc + ' ' + text(resp.errorMessage));
+            err.portalCode = rc;
+            if (rc === GEO_BLOCKED || SESSION_DEAD[rc]) { done = true; return cb(err); }
+            lastErr = err;
+            return onFail();
+          }
+          done = true;
+          preferredHost = host;
+          if (typeof resp.data === 'string' && resp.data !== '') {
+            try { return cb(null, decrypt(resp.data)); } catch (de) { lastErr = de; return onFail(); }
+          }
+          cb(null, resp.data != null ? resp.data : resp);
+        } catch (pe) { lastErr = pe; onFail(); }
+      };
+      xhr.onerror = function () { if (!done) { dbg('ERR net ' + target.substring(0,20)); lastErr = new Error('network error on ' + host); onFail(); } };
+      xhr.ontimeout = function () { if (!done) { dbg('ERR timeout ' + target.substring(0,20)); lastErr = new Error('timeout on ' + host); onFail(); } };
+      xhr.send(bodyStr);
+    }
+
+    function tryHost() {
+      if (done || idx >= hosts.length) { if (!done) { done = true; dbg('FAIL todos los hosts agotados'); cb(lastErr || new Error('portal no respondió')); } return; }
+      var host = hosts[idx++];
+
+      var directFail = function () {
+        dbg('DoH resolviendo ' + host.substring(0,20) + '...');
+        resolveHost(host, function (dohErr, ip) {
+          if (dohErr || !ip) { dbg('DoH falló: ' + (dohErr ? dohErr.message : 'sin IP')); return tryHost(); }
+          dbg('DoH OK -> ' + ip);
+          sendRequest(ip, host, 'https', function () {
+            sendRequest(ip, host, 'http', tryHost);
+          });
+        });
       };
 
-      tryProtocol('https');
+      sendRequest(host, host, 'https', function () {
+        sendRequest(host, host, 'http', directFail);
+      });
     }
 
     tryHost();
@@ -171,7 +214,11 @@
 
       postPortal(action, body, function (err, data) {
         release();
-        if (err && err.portalCode && SESSION_DEAD[err.portalCode] && !opts._retried) {
+        if (err) dbg('call ' + action + ' err: ' + (err.portalCode || '') + ' ' + err.message);
+        if (data) dbg('call ' + action + ' OK');
+        var isVerRefused = err && err.portalCode && ('portal200001' === err.portalCode || /200001|版本已停止使用/i.test(err.message || ''));
+        if (err && err.portalCode && (SESSION_DEAD[err.portalCode]) && !isVerRefused && !opts._retried && opts.baseFields !== false) {
+          dbg('sesión muerta, reintentando...');
           session.ready = false; session.userId = ''; session.userToken = '';
           return ensureSession(function (sErr) {
             if (sErr) return cb(err);
@@ -277,7 +324,7 @@
       session.sn = trim(res && res.sn || '').toLowerCase();
       session.ready = true; session.usesSeed = false; session.isShared = true;
       session.at = Date.now(); saveSession();
-      console.log('[magis] sesión compartida activa');
+      dbg('sesión compartida activa');
       cb(null);
     });
   }
@@ -286,9 +333,10 @@
   var sessionWaiters = [];
 
   function ensureSession(cb) {
+    dbg('ensureSession ready=' + session.ready + ' userId=' + (session.userId ? session.userId.substring(0,8) + '...' : 'none'));
     if (session.ready && session.userId && session.userToken) {
-      if (Date.now() - session.at < SESSION_MAX_AGE) return cb(null, session);
-      session.ready = false;
+      if (Date.now() - session.at < SESSION_MAX_AGE) { dbg('sesión vigente'); return cb(null, session); }
+      dbg('sesión expirada'); session.ready = false;
     }
     sessionWaiters.push(cb);
     if (sessionStarting) return;
@@ -308,33 +356,40 @@
     fp.wifiMac = randomHex(6).replace(/(..)(?=.)/g, '$1:');
 
     var tryActivation = function () {
+      dbg('tryActivation iniciando...');
       call('v3/snToken', fp, { baseFields: false }, function (err, res) {
-        if (err) return rescue(err);
+        if (err) { dbg('snToken error: ' + err.message); return rescue(err); }
+        dbg('snToken resp: ' + JSON.stringify(res).substring(0, 120));
         var snt = trim(res && res.snToken);
-        if (!snt) return rescue(new Error('no snToken'));
+        if (!snt) { dbg('snToken vacío en respuesta'); return rescue(new Error('no snToken')); }
         var sn = trim(res && res.sn) || window.MD5(snt + SNTOKEN_SALT);
         session.snToken = snt; session.sn = sn.toLowerCase();
+        dbg('snToken OK, llamando v8/active...');
         call('v8/active', { snToken: snt, authVersion: '', authCode: '', preCode: '' },
           { baseFields: false }, function (aErr, aRes) {
-            if (aErr) return rescue(aErr);
+            if (aErr) { dbg('active error: ' + aErr.message); return rescue(aErr); }
+            dbg('active resp: ' + JSON.stringify(aRes).substring(0, 120));
             var uid = trim(aRes && aRes.userId), tok = trim(aRes && aRes.userToken);
-            if (!uid || !tok) return rescue(new Error('activación sin credenciales'));
+            if (!uid || !tok) { dbg('active sin credenciales'); return rescue(new Error('activación sin credenciales')); }
             session.userId = uid; session.userToken = tok; session.ready = true;
             session.usesSeed = false; session.isShared = false; session.at = Date.now();
+            dbg('sesión activa uid=' + uid.substring(0, 8) + '...');
             saveSession(); finish(null);
           });
       });
     };
 
     var rescue = function (origErr) {
-      console.log('[magis] activación falló: ' + (origErr.message || origErr) + '. Intentando semillas...');
+      dbg('activación falló: ' + (origErr.message || origErr) + '. Intentando semillas...');
       fetchKinoSeed(function (kErr, kSeed) {
-        if (!kErr && kSeed) { adoptSeed(kSeed); console.log('[magis] semilla Kino activa'); return finish(null); }
+        if (!kErr && kSeed) { adoptSeed(kSeed); dbg('semilla Kino activa'); return finish(null); }
+        dbg('Kino falló: ' + (kErr ? kErr.message : 'sin seed') + '. Intentando GitHub...');
         fetchSeeds(function () {
           var s = pickSeed();
-          if (s) { adoptSeed(s); console.log('[magis] semilla GitHub activa'); return finish(null); }
+          if (s) { adoptSeed(s); dbg('semilla GitHub activa (userId=' + s.userId.substring(0,8) + '...)'); return finish(null); }
+          dbg('Sin semillas válidas. Intentando login compartido...');
           loginShared(function (lErr) {
-            if (lErr) { console.log('[magis] login compartido falló: ' + lErr.message); return finish(origErr); }
+            if (lErr) { dbg('login compartido falló: ' + lErr.message); return finish(origErr); }
             finish(null);
           });
         });
