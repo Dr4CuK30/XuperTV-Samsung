@@ -120,6 +120,22 @@
     });
   }
 
+  // En browser/webview no se puede setear User-Agent (es forbidden header) y el
+  // portal lo valida: responde portal200001 si no es 'okhttp/3.12.12'. Por eso
+  // reencaminamos las requests por un proxy que inyecta el User-Agent correcto.
+  //   - Si la página se sirve desde localhost, usamos /magis-proxy del dev-server.
+  //   - En TV: localStorage 'faro.magis.proxy' = 'http://<host-en-lan>:8123'
+  //     (apunta a un server Node.js corriendo dev-server.js en la LAN).
+  function proxyBase() {
+    try {
+      var h = (location && location.hostname) || '';
+      if (h === 'localhost' || h === '127.0.0.1' || h === '[::1]') return '';
+      var custom = localStorage.getItem('faro.magis.proxy');
+      if (custom && /^https?:\/\//.test(custom)) return custom.replace(/\/+$/, '');
+    } catch (e) {}
+    return null; // modo directo (fallará en browser por User-Agent)
+  }
+
   function postPortal(action, body, cb) {
     var bodyStr;
     try { bodyStr = encrypt(body); } catch (e) { return cb(e); }
@@ -133,13 +149,22 @@
     var idx = 0;
     var done = false;
     var lastErr = null;
+    var proxyPrefix = proxyBase();
+    var proxyMode = proxyPrefix !== null;
 
     function sendRequest(target, host, proto, onFail) {
       if (done) return;
       var traceId = uuidV4();
       var clientMeta = window.MD5(traceId + CLIENT_META_SALT);
-      var url = proto + '://' + target + '/api/portalCore/' + action;
-      dbg('POST ' + proto + '://' + target.substring(0, 20) + '... /' + action);
+      var portalPath = '/api/portalCore/' + action;
+      var url;
+      if (proxyMode) {
+        url = proxyPrefix + '/magis-proxy?host=' + encodeURIComponent(host) + '&path=' + encodeURIComponent(portalPath);
+        dbg('POST [proxy] ' + host.substring(0, 20) + '... /' + action);
+      } else {
+        url = proto + '://' + target + portalPath;
+        dbg('POST ' + proto + '://' + target.substring(0, 20) + '... /' + action);
+      }
       var xhr = new XMLHttpRequest();
       xhr.open('POST', url, true);
       xhr.setRequestHeader('apk', APP_ID);
@@ -148,7 +173,7 @@
       xhr.setRequestHeader('X-Request-Trace', traceId);
       xhr.setRequestHeader('X-Client-Meta', clientMeta);
       xhr.setRequestHeader('Content-Type', 'application/json;charset=utf-8');
-      if (target !== host) xhr.setRequestHeader('Host', host);
+      if (!proxyMode && target !== host) xhr.setRequestHeader('Host', host);
       xhr.timeout = 8000;
       xhr.onload = function () {
         if (done) return;
@@ -178,6 +203,11 @@
     function tryHost() {
       if (done || idx >= hosts.length) { if (!done) { done = true; dbg('FAIL todos los hosts agotados'); cb(lastErr || new Error('portal no respondió')); } return; }
       var host = hosts[idx++];
+
+      if (proxyMode) {
+        sendRequest(host, host, 'https', tryHost);
+        return;
+      }
 
       var directFail = function () {
         dbg('DoH resolviendo ' + host.substring(0,20) + '...');
@@ -435,10 +465,17 @@
 
   function itemsFromTree(data, root) {
     var out = [], seen = {};
-    var cols = (data && data.columnList) || [];
+    var cols = (data && (data.recommendList || data.columnList)) || [];
     for (var c = 0; c < cols.length; c++) {
-      var col = cols[c], assets = (col && col.assetList) || [];
+      var col = cols[c];
       var rowName = trim(col && col.name);
+      var assets = (col && (col.assetList || col.itemList)) || [];
+      // Algunas columnas vienen con un solo item (el columna misma como asset).
+      if ((!assets || !assets.length) && col && col.id) {
+        var single = itemFromAsset(col, ROOT_CATEGORY[root] || '', rowName);
+        if (single && !seen[single.id]) { seen[single.id] = true; itemCache[single.id] = single; out.push(single); }
+        continue;
+      }
       for (var a = 0; a < assets.length; a++) {
         var item = itemFromAsset(assets[a], ROOT_CATEGORY[root] || '', rowName);
         if (item && !seen[item.id]) { seen[item.id] = true; itemCache[item.id] = item; out.push(item); }
@@ -459,8 +496,9 @@
       call('getNextColumns', { columnCode: ROOT_CODES[root], pageNum: page, pageSize: 60, version: '' }, function (cErr, data) {
         if (cErr) return cb(cErr);
         var items = itemsFromTree(data, root);
-        var columns = ((data && data.columnList) || []).map(function (c) {
-          return { id: c.columnId, name: trim(c.name), total: parseInt(c.assetListTotalSize, 10) || 0 };
+        var cols = (data && (data.recommendList || data.columnList)) || [];
+        var columns = cols.map(function (c) {
+          return { id: c.columnId || c.id, name: trim(c.name), total: parseInt(c.assetListTotalSize, 10) || 0 };
         });
         cb(null, { root: root, pageNum: page, items: items, columns: columns });
       });
