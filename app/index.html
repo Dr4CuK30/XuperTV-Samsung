@@ -26,6 +26,10 @@
           <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
           <span class="sidebar-label">Inicio</span>
         </button>
+        <button class="sidebar-tab focusable" data-tab="catalog">
+          <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="2"/><path d="M7 2v20"/><path d="M2 12h5"/><path d="M2 7h5"/><path d="M2 17h5"/></svg>
+          <span class="sidebar-label">Cat&aacute;logo</span>
+        </button>
         <button class="sidebar-tab focusable" data-tab="tv">
           <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="15" rx="2"/><polyline points="17 2 12 7 7 2"/></svg>
           <span class="sidebar-label">TV en vivo</span>
@@ -52,6 +56,40 @@
     <div id="home" class="screen">
       <div id="hero"></div>
       <div id="shelves"></div>
+    </div>
+
+    <!-- Catálogo Magis: películas y series del portal -->
+    <div id="catalog" class="screen hidden">
+      <div id="catalog-content" class="scroll-y">
+        <div id="catalog-header">
+          <div id="catalog-search-row">
+            <input id="catalog-search" class="catalog-search-input focusable" type="text" placeholder="Buscar pel&iacute;culas y series...">
+            <button id="catalog-search-btn" class="addon-btn addon-btn-add focusable">Buscar</button>
+          </div>
+          <div id="catalog-tabs" class="row-items scroll-x"></div>
+        </div>
+        <div id="catalog-status" class="catalog-status"></div>
+        <div id="catalog-rows"></div>
+        <div id="catalog-search-results" class="hidden"></div>
+      </div>
+    </div>
+
+    <!-- Detalle de título (overlay) -->
+    <div id="detail-overlay" class="hidden">
+      <div id="detail-backdrop"></div>
+      <div id="detail-content">
+        <div id="detail-poster-wrap"><img id="detail-poster" alt=""></div>
+        <div id="detail-info">
+          <h2 id="detail-title"></h2>
+          <div id="detail-meta"></div>
+          <p id="detail-synopsis"></p>
+          <div id="detail-actions">
+            <button id="detail-play" class="detail-btn focusable">&#9654; Reproducir</button>
+            <button id="detail-close" class="detail-btn detail-btn-secondary focusable">Volver</button>
+          </div>
+          <div id="detail-episodes" class="hidden"></div>
+        </div>
+      </div>
     </div>
 
     <!-- TV en vivo: vista previa + filtros + lista de canales -->
@@ -123,6 +161,13 @@
           <p class="section-sub">Personaliza la experiencia para esta TV.</p>
         </div>
         <div class="settings-group">
+          <div class="settings-item focusable" id="setting-fontsize">
+            <div class="settings-item-icon">Aa</div>
+            <div class="settings-item-body">
+              <div class="settings-item-title">Tama&ntilde;o de texto</div>
+              <div class="settings-item-desc" id="fontsize-desc">Normal</div>
+            </div>
+          </div>
           <div class="settings-item focusable" id="setting-clear-lists">
             <div class="settings-item-icon">🗑️</div>
             <div class="settings-item-body">
@@ -164,6 +209,9 @@
   <script src="js/sources.js"></script>
   <script src="js/navigation.js"></script>
   <script src="js/player.js"></script>
+  <script src="js/md5.js"></script>
+  <script src="js/crypto-des.js"></script>
+  <script src="js/magis.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

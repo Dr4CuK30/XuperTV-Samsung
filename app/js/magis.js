@@ -1,0 +1,552 @@
+(function () {
+  'use strict';
+
+  var KEY_HEX = 'db5ddfdb869cff5e1beffe1cd37fdadb4f7fdfcdde69dd5b';
+  var HOSTS = [
+    'edastu.udigkkrc.com', 'brkhzs.udigkkrc.com', 'mptec.dhkrxuzcy.com',
+    'ftmrmy.jdfey0cd.com', 'fuxok.nguvmqhpk.com', 'eajmnp.hcgv1dt8.com',
+    'hinumz.a878kkoyc.com', 'krdwvd.swcaw7qx.com', 'osuhk.m3x8o50te.com',
+    'oogoy.f30c96w8.com'
+  ];
+  var PORTAL_CODE = 'masnew';
+  var APP_ID = 'com.android.msandroid';
+  var APK_VERSION = '49920';
+  var SPKG_VER = '2024-12-06 10:43:45_33_13_';
+  var CLIENT_META_SALT = '213f24ac-14b7-4c03-a209-383ead1b014f';
+  var USER_AGENT = 'okhttp/3.12.12';
+  var SNTOKEN_SALT = 'ntFT65w6itH!lHCPw7D=@qnsFC5adD28';
+  var FIXED_MAC = '02:00:00:00:00:00';
+  var FIXED_RESERVE1 = '583442714b345572434a4d5769637461545a735936413d3d';
+  var FIXED_DRM_ID = '0iSGEyv2EqiS/nqI/I3hqdu12irw5Q3/uqrWvRFx9bM=';
+  var UA_CDN = 'Ranger/4.9.4-17294ac0';
+  var SHARED_EMAIL = 'kinoplayer@outlook.es';
+  var SHARED_PASSWORD_SALT = 'cloudstream';
+  var SHARED_PASSWORD_RAW = 'Cris2337677';
+  var SEED_URL = 'https://raw.githubusercontent.com/cristianco7/XUPER-HYDRA-PORT-WEBOS/seeds/seeds.json';
+  var KINO_SEED_URL = 'https://x.xkplugins.site/seed';
+  var KINO_BEARER = 'UPdTgzYTsjit9K1MvT_KbCMnXOLOXeeWn3fYzluESfY';
+
+  var ROOT_CODES = { featured: 'masnew_featured', movies: 'masnew_movies', series: 'masnew_series', anime: 'masnew_anime', kids: 'masnew_kids', free: 'masnew_free' };
+  var ROOT_CATEGORY = { featured: 'destacado', movies: 'pelicula', series: 'serie', anime: 'anime', kids: 'infantil', free: 'gratis' };
+  var DEVICE_FIXED = { loginType: '2', appLanguage: 'en', hardwareInfo: 'ranchu', model: 'sdk_gphone64_arm64', product: 'sdk_gphone64_arm64', cpu: 'arm64-v8a', B29: '', reserve1: FIXED_RESERVE1, deviceToken: '', drmId: FIXED_DRM_ID, sdkVer: 33 };
+  var FINGERPRINT_FIXED = { board: 'goldfish_arm64', brand: 'google', cpuAbi: 'arm64-v8a', device: 'emu64a', diskInfo: '8GB', display: 'sdk_gphone64_arm64', fingerprint: 'google/sdk_gphone64_arm64/emu64a:14/UE1A.230829.036/11228894:user/release-keys', hardware: 'ranchu', host: 'abfarm', manufacturer: 'Google', ramSize: '4GB', romSize: '8GB', tags: 'release-keys', verId: '' };
+  var SESSION_DEAD = { aaa100027: 1, aaa100028: 1, aaa100080: 1, aaa100082: 1, aaa100083: 1, portal200001: 1 };
+  var GEO_BLOCKED = 'portal100024';
+  var SESSION_KEY = 'faro.magis.session';
+  var SEEDS_KEY = 'faro.magis.seeds';
+  var SESSION_MAX_AGE = 216e5;
+
+  var session = { sn: '', userId: '', userToken: '', snToken: '', ready: false, usesSeed: false, isShared: false, at: 0 };
+  var seedPool = [];
+  var seedsAt = 0;
+  var preferredHost = '';
+  var hostIdx = 0;
+  var callQueue = [];
+  var busy = false;
+  var lastCallAt = 0;
+  var RATE_MS = 500;
+  var itemCache = {};
+
+  function trim(v) { return v == null ? '' : String(v).replace(/^\s+|\s+$/g, ''); }
+  function text(v) { return v == null ? '' : String(v); }
+  function randomHex(n) {
+    var h = '';
+    for (var i = 0; i < n; i++) h += ('0' + Math.floor(Math.random() * 256).toString(16)).slice(-2);
+    return h;
+  }
+  function uuidV4() {
+    var hex = randomHex(16).split('');
+    hex[12] = '4'; hex[16] = '89ab'[Math.floor(Math.random() * 4)];
+    var s = hex.join('');
+    return s.slice(0,8) + '-' + s.slice(8,12) + '-' + s.slice(12,16) + '-' + s.slice(16,20) + '-' + s.slice(20,32);
+  }
+
+  function encrypt(json) { return window.CryptoDES.encryptBody(JSON.stringify(json), KEY_HEX); }
+  function decrypt(hexStr) { return JSON.parse(window.CryptoDES.decryptBlob(hexStr, KEY_HEX)); }
+
+  function deviceDict() {
+    var d = {};
+    for (var k in DEVICE_FIXED) d[k] = DEVICE_FIXED[k];
+    d.apkVersion = APK_VERSION; d.sysVersion = SPKG_VER; d.appId = APP_ID; d.sn = session.sn;
+    return d;
+  }
+
+  function resolveDoH(hostname, cb) {
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', 'https://cloudflare-dns.com/dns-query?name=' + encodeURIComponent(hostname) + '&type=A', true);
+    xhr.setRequestHeader('Accept', 'application/dns-json');
+    xhr.timeout = 5000;
+    xhr.onload = function () {
+      try {
+        var r = JSON.parse(xhr.responseText);
+        var answers = r.Answer || [];
+        for (var i = 0; i < answers.length; i++) {
+          if (answers[i].type === 1) return cb(null, answers[i].data);
+        }
+        cb(new Error('no A record'));
+      } catch (e) { cb(e); }
+    };
+    xhr.onerror = function () { cb(new Error('DoH failed')); };
+    xhr.ontimeout = function () { cb(new Error('DoH timeout')); };
+    xhr.send();
+  }
+
+  function postPortal(action, body, cb) {
+    var bodyStr;
+    try { bodyStr = encrypt(body); } catch (e) { return cb(e); }
+
+    var hosts = HOSTS.slice();
+    if (preferredHost) {
+      var pi = hosts.indexOf(preferredHost);
+      if (pi > 0) { hosts.splice(pi, 1); hosts.unshift(preferredHost); }
+    }
+
+    var idx = 0;
+    var done = false;
+    var lastErr = null;
+
+    function tryHost() {
+      if (done || idx >= hosts.length) { if (!done) { done = true; cb(lastErr || new Error('portal no respondió')); } return; }
+      var host = hosts[idx++];
+      var traceId = uuidV4();
+      var clientMeta = window.MD5(traceId + CLIENT_META_SALT);
+
+      var tryProtocol = function (proto) {
+        if (done) return;
+        var url = proto + '://' + host + '/api/portalCore/' + action;
+        var xhr = new XMLHttpRequest();
+        xhr.open('POST', url, true);
+        xhr.setRequestHeader('apk', APP_ID);
+        xhr.setRequestHeader('apkVer', APK_VERSION);
+        xhr.setRequestHeader('spkgVer', SPKG_VER);
+        xhr.setRequestHeader('X-Request-Trace', traceId);
+        xhr.setRequestHeader('X-Client-Meta', clientMeta);
+        xhr.setRequestHeader('Content-Type', 'application/json;charset=utf-8');
+        xhr.timeout = 8000;
+        xhr.onload = function () {
+          if (done) return;
+          try {
+            var resp = JSON.parse(xhr.responseText);
+            var rc = resp.returnCode == null ? '' : String(resp.returnCode);
+            if (rc !== '' && rc !== '0') {
+              var err = new Error(action + ' -> ' + rc + ' ' + text(resp.errorMessage));
+              err.portalCode = rc;
+              if (rc === GEO_BLOCKED || SESSION_DEAD[rc]) { done = true; return cb(err); }
+              lastErr = err;
+              tryHost();
+              return;
+            }
+            done = true;
+            preferredHost = host;
+            if (typeof resp.data === 'string' && resp.data !== '') {
+              try { return cb(null, decrypt(resp.data)); } catch (de) { lastErr = de; tryHost(); return; }
+            }
+            cb(null, resp.data != null ? resp.data : resp);
+          } catch (pe) { lastErr = pe; tryHost(); }
+        };
+        xhr.onerror = function () { if (!done) { lastErr = new Error('network error on ' + host); tryHost(); } };
+        xhr.ontimeout = function () { if (!done) { lastErr = new Error('timeout on ' + host); tryHost(); } };
+        xhr.send(bodyStr);
+      };
+
+      tryProtocol('https');
+    }
+
+    tryHost();
+  }
+
+  function call(action, params, opts, cb) {
+    if (typeof opts === 'function') { cb = opts; opts = {}; }
+    opts = opts || {};
+    callQueue.push(function (release) {
+      var body = {};
+      if (opts.baseFields !== false) {
+        body.portalCode = PORTAL_CODE;
+        body.userId = session.userId;
+        body.userToken = session.userToken;
+      }
+      var dev = deviceDict();
+      for (var k in dev) body[k] = dev[k];
+      for (var p in params) body[p] = params[p];
+
+      postPortal(action, body, function (err, data) {
+        release();
+        if (err && err.portalCode && SESSION_DEAD[err.portalCode] && !opts._retried) {
+          session.ready = false; session.userId = ''; session.userToken = '';
+          return ensureSession(function (sErr) {
+            if (sErr) return cb(err);
+            opts._retried = true;
+            call(action, params, opts, cb);
+          });
+        }
+        cb(err, data);
+      });
+    });
+    drainQueue();
+  }
+
+  function drainQueue() {
+    if (busy || !callQueue.length) return;
+    var wait = lastCallAt + RATE_MS - Date.now();
+    if (wait > 0) return setTimeout(drainQueue, wait);
+    busy = true;
+    lastCallAt = Date.now();
+    var job = callQueue.shift();
+    job(function () { busy = false; drainQueue(); });
+  }
+
+  function saveSession() {
+    try { localStorage.setItem(SESSION_KEY, JSON.stringify({ sn: session.sn, userId: session.userId, userToken: session.userToken, snToken: session.snToken, isShared: session.isShared, at: session.at })); } catch (e) {}
+  }
+  function loadSession() {
+    try {
+      var s = JSON.parse(localStorage.getItem(SESSION_KEY));
+      if (!s || !s.userId || !s.userToken) return false;
+      if (Date.now() - s.at > SESSION_MAX_AGE) return false;
+      session.sn = s.sn; session.userId = s.userId; session.userToken = s.userToken; session.snToken = s.snToken || '';
+      session.isShared = !!s.isShared; session.at = s.at; session.ready = true;
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function fetchSeeds(cb) {
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', SEED_URL + '?_t=' + Date.now(), true);
+    xhr.timeout = 8000;
+    xhr.onload = function () {
+      try {
+        var r = JSON.parse(xhr.responseText);
+        var seeds = r.seeds || r;
+        if (seeds && seeds.length) { seedPool = seeds; seedsAt = Date.now(); try { localStorage.setItem(SEEDS_KEY, JSON.stringify({ at: seedsAt, seeds: seedPool })); } catch (e) {} }
+        cb(null);
+      } catch (e) { cb(e); }
+    };
+    xhr.onerror = function () { cb(new Error('seeds fetch failed')); };
+    xhr.ontimeout = function () { cb(new Error('seeds timeout')); };
+    xhr.send();
+  }
+
+  function fetchKinoSeed(cb) {
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', KINO_SEED_URL, true);
+    xhr.setRequestHeader('Authorization', 'Bearer ' + KINO_BEARER);
+    xhr.setRequestHeader('X-Plugin-Version', '3.1.1');
+    xhr.timeout = 6000;
+    xhr.onload = function () {
+      try {
+        var r = JSON.parse(xhr.responseText);
+        var s = r && r.seed;
+        if (!s || !s.userId || !s.userToken) return cb(new Error('invalid kino seed'));
+        var exp = r.expires_at ? Math.floor(r.expires_at / 1000) : Math.floor(Date.now() / 1000 + 28800);
+        cb(null, { userId: trim(s.userId), userToken: trim(s.userToken), sn: trim(s.sn || '').toLowerCase(), exp: exp });
+      } catch (e) { cb(e); }
+    };
+    xhr.onerror = function () { cb(new Error('kino failed')); };
+    xhr.ontimeout = function () { cb(new Error('kino timeout')); };
+    xhr.send();
+  }
+
+  function pickSeed() {
+    for (var i = 0; i < seedPool.length; i++) {
+      var s = seedPool[i];
+      if (s && trim(s.userId) && trim(s.userToken)) {
+        if (s.exp && (s.exp * 1000 - Date.now() < 3e5)) continue;
+        return s;
+      }
+    }
+    return null;
+  }
+
+  function adoptSeed(s) {
+    session.userId = trim(s.userId); session.userToken = trim(s.userToken);
+    session.sn = trim(s.sn || '').toLowerCase(); session.snToken = '';
+    session.ready = true; session.usesSeed = true; session.at = Date.now();
+  }
+
+  function loginShared(cb) {
+    var passHash = window.MD5(SHARED_PASSWORD_RAW + SHARED_PASSWORD_SALT);
+    call('v8/login', {
+      accountType: '2', userName: SHARED_EMAIL, password: passHash,
+      type: '1', macAddr: FIXED_MAC, areaCode: '', verificationCode: '',
+      verificationToken: '', matadata: '', signdata: '', channel: 'default'
+    }, { baseFields: false }, function (err, res) {
+      if (err) return cb(err);
+      var uid = trim(res && res.userId), tok = trim(res && res.userToken);
+      if (!uid || !tok) return cb(new Error('login sin credenciales'));
+      session.userId = uid; session.userToken = tok;
+      session.sn = trim(res && res.sn || '').toLowerCase();
+      session.ready = true; session.usesSeed = false; session.isShared = true;
+      session.at = Date.now(); saveSession();
+      console.log('[magis] sesión compartida activa');
+      cb(null);
+    });
+  }
+
+  var sessionStarting = false;
+  var sessionWaiters = [];
+
+  function ensureSession(cb) {
+    if (session.ready && session.userId && session.userToken) {
+      if (Date.now() - session.at < SESSION_MAX_AGE) return cb(null, session);
+      session.ready = false;
+    }
+    sessionWaiters.push(cb);
+    if (sessionStarting) return;
+    sessionStarting = true;
+
+    var finish = function (err) {
+      sessionStarting = false;
+      var w = sessionWaiters.slice(); sessionWaiters = [];
+      for (var i = 0; i < w.length; i++) w[i](err, err ? null : session);
+    };
+
+    var fp = {};
+    for (var k in FINGERPRINT_FIXED) fp[k] = FINGERPRINT_FIXED[k];
+    fp.androidId = randomHex(8); fp.cpuId = randomHex(8); fp.serialNumber = randomHex(8);
+    fp.etheMac = randomHex(6).replace(/(..)(?=.)/g, '$1:');
+    fp.gatewayMac = randomHex(6).replace(/(..)(?=.)/g, '$1:');
+    fp.wifiMac = randomHex(6).replace(/(..)(?=.)/g, '$1:');
+
+    var tryActivation = function () {
+      call('v3/snToken', fp, { baseFields: false }, function (err, res) {
+        if (err) return rescue(err);
+        var snt = trim(res && res.snToken);
+        if (!snt) return rescue(new Error('no snToken'));
+        var sn = trim(res && res.sn) || window.MD5(snt + SNTOKEN_SALT);
+        session.snToken = snt; session.sn = sn.toLowerCase();
+        call('v8/active', { snToken: snt, authVersion: '', authCode: '', preCode: '' },
+          { baseFields: false }, function (aErr, aRes) {
+            if (aErr) return rescue(aErr);
+            var uid = trim(aRes && aRes.userId), tok = trim(aRes && aRes.userToken);
+            if (!uid || !tok) return rescue(new Error('activación sin credenciales'));
+            session.userId = uid; session.userToken = tok; session.ready = true;
+            session.usesSeed = false; session.isShared = false; session.at = Date.now();
+            saveSession(); finish(null);
+          });
+      });
+    };
+
+    var rescue = function (origErr) {
+      console.log('[magis] activación falló: ' + (origErr.message || origErr) + '. Intentando semillas...');
+      fetchKinoSeed(function (kErr, kSeed) {
+        if (!kErr && kSeed) { adoptSeed(kSeed); console.log('[magis] semilla Kino activa'); return finish(null); }
+        fetchSeeds(function () {
+          var s = pickSeed();
+          if (s) { adoptSeed(s); console.log('[magis] semilla GitHub activa'); return finish(null); }
+          loginShared(function (lErr) {
+            if (lErr) { console.log('[magis] login compartido falló: ' + lErr.message); return finish(origErr); }
+            finish(null);
+          });
+        });
+      });
+    };
+
+    tryActivation();
+  }
+
+  function imageOf(e, type) {
+    var list = e && e.posterList;
+    if (list && list.length) {
+      for (var i = 0; i < list.length; i++)
+        if (list[i] && list[i].fileType === type && trim(list[i].fileUrl)) return trim(list[i].fileUrl);
+    }
+    if (type === 'poster') return trim(e.posterUrl || e.poster || e.coverUrl || e.cover || e.iconUrl || e.icon || e.imageUrl || e.image || '');
+    if (type === 'stage') return trim(e.backdropUrl || e.backdrop || e.landscapeUrl || e.landscape || e.wideImage || e.bannerImage || '');
+    return trim(e.iconUrl || e.icon || e.posterUrl || e.poster || '');
+  }
+
+  function genresOf(e) {
+    var t = text(e && e.tags); if (!t) return [];
+    return t.split(',').map(function (g) { return trim(g); }).filter(Boolean);
+  }
+
+  function itemFromAsset(e, cat, row) {
+    if (!e) return null;
+    var id = trim(e.contentId || e.vodId || e.programId || e.id);
+    if (!id) return null;
+    return {
+      id: id, title: text(e.name || e.title || e.programName),
+      poster: imageOf(e, 'poster'), backdrop: imageOf(e, 'stage'), icon: imageOf(e, 'icon'),
+      kind: /系列|teleplay|serie/i.test(text(e.columnType || e.vodType || '')) ? 'serie' : 'película',
+      type: /系列|teleplay|serie/i.test(text(e.columnType || e.vodType || '')) ? 'teleplay' : 'movie',
+      category: cat || '', row: row || '',
+      score: text(e.score || e.rate || ''), year: text(e.year || ''),
+      duration: text(e.duration || ''), genres: genresOf(e),
+      director: text(e.director || ''), actors: text(e.actor || e.actors || ''),
+      synopsis: text(e.introduce || e.description || e.synopsis || e.shortDescription || ''),
+      streamUrl: text(e.streamUrl || e.stream_url || '')
+    };
+  }
+
+  function itemsFromTree(data, root) {
+    var out = [], seen = {};
+    var cols = (data && data.columnList) || [];
+    for (var c = 0; c < cols.length; c++) {
+      var col = cols[c], assets = (col && col.assetList) || [];
+      var rowName = trim(col && col.name);
+      for (var a = 0; a < assets.length; a++) {
+        var item = itemFromAsset(assets[a], ROOT_CATEGORY[root] || '', rowName);
+        if (item && !seen[item.id]) { seen[item.id] = true; itemCache[item.id] = item; out.push(item); }
+      }
+    }
+    return out;
+  }
+
+  /* ---- Public API ---- */
+
+  function home(root, page, cb) {
+    if (typeof root === 'function') { cb = root; root = 'movies'; page = 1; }
+    if (typeof page === 'function') { cb = page; page = 1; }
+    root = ROOT_CODES[root] ? root : 'movies';
+    page = Math.max(1, parseInt(page, 10) || 1);
+    ensureSession(function (err) {
+      if (err) return cb(err);
+      call('getNextColumns', { columnCode: ROOT_CODES[root], pageNum: page, pageSize: 60, version: '' }, function (cErr, data) {
+        if (cErr) return cb(cErr);
+        var items = itemsFromTree(data, root);
+        var columns = ((data && data.columnList) || []).map(function (c) {
+          return { id: c.columnId, name: trim(c.name), total: parseInt(c.assetListTotalSize, 10) || 0 };
+        });
+        cb(null, { root: root, pageNum: page, items: items, columns: columns });
+      });
+    });
+  }
+
+  function search(query, page, cb) {
+    if (typeof page === 'function') { cb = page; page = 1; }
+    var q = trim(query); if (!q) return cb(null, { items: [] });
+    ensureSession(function (err) {
+      if (err) return cb(err);
+      call('v3/searchByName', { value: q, type: '1', columnId: '', filter: '', pageNum: page, pageSize: 50 }, function (sErr, res) {
+        if (sErr) return cb(sErr);
+        var items = [], seen = {};
+        var searchItems = (res && res.searchItemList) || [];
+        for (var i = 0; i < searchItems.length; i++) {
+          var list = (searchItems[i] && searchItems[i].itemList) || [];
+          for (var j = 0; j < list.length; j++) {
+            var item = itemFromAsset(list[j], '', '');
+            if (item && !seen[item.id]) { seen[item.id] = true; itemCache[item.id] = item; items.push(item); }
+          }
+        }
+        cb(null, { items: items, total: res && res.totalSize });
+      });
+    });
+  }
+
+  function detail(contentId, cb) {
+    var id = trim(contentId); if (!id) return cb(new Error('no contentId'));
+    ensureSession(function (err) {
+      if (err) return cb(err);
+      call('v4/getItemData', { contentId: id, type: '1', sortType: '0', language: 'en', macAddr: FIXED_MAC }, function (dErr, res) {
+        if (dErr) {
+          var cached = itemCache[id];
+          if (cached) return cb(null, { item: cached, episodes: [], seasons: [] });
+          return cb(dErr);
+        }
+        var asset = res && res.assetData;
+        if (!asset) {
+          var c2 = itemCache[id];
+          if (c2) return cb(null, { item: c2, episodes: [], seasons: [] });
+          return cb(new Error('sin datos'));
+        }
+        var item = itemFromAsset(asset, (itemCache[id] || {}).category || '', (itemCache[id] || {}).row || '');
+        if (item) itemCache[item.id] = item;
+        var episodes = [], progs = asset.simpleProgramList || [];
+        for (var i = 0; i < progs.length; i++) {
+          var p = progs[i]; if (!p) continue;
+          episodes.push({ id: trim(p.contentId), title: text(p.name), number: p.seriesNumber != null ? p.seriesNumber : i + 1, duration: text(p.duration) });
+        }
+        var seasons = [], sameSeason = asset.sameSeasonSeriesList || [];
+        for (var s = 0; s < sameSeason.length; s++) {
+          if (sameSeason[s] && trim(sameSeason[s].contentId))
+            seasons.push({ id: trim(sameSeason[s].contentId), number: sameSeason[s].seasonNumber });
+        }
+        cb(null, { item: item, episodes: episodes, seasons: seasons });
+      });
+    });
+  }
+
+  function resolve(contentId, seriesContentId, cb) {
+    ensureSession(function (err) {
+      if (err) return cb(err);
+      call('v10/startPlayVOD', {
+        contentId: trim(contentId), seriesContentId: trim(seriesContentId || ''),
+        startTime: 0, type: '1', columnId: 0, authType: ''
+      }, { urgent: true }, function (pErr, pRes) {
+        if (pErr) return cb(pErr);
+        var ep = pRes && pRes.episodeList && pRes.episodeList[0];
+        if (!ep) return cb(new Error('sin episodio'));
+        var tracks = [], all = (ep.totalMovieList || []);
+        for (var t = 0; t < all.length; t++) {
+          var ml = (all[t] && all[t].movieList) || [];
+          for (var m = 0; m < ml.length; m++) if (ml[m] && trim(ml[m].contentId)) tracks.push(ml[m]);
+        }
+        if (!tracks.length) return cb(new Error('sin pistas'));
+        tracks.sort(function (a, b) { return mediaScore(a) - mediaScore(b); });
+        var best = tracks[0];
+        var license = trim((best.licenseList && best.licenseList[0] && best.licenseList[0].license) || '');
+        call('v15/getSlbInfo', {
+          hasPay: '0', userIdentity: '1', type: 'merge', appVer: APK_VERSION, lang: 'es',
+          encMediaSupported: 1, liveCodeList: ['masnew_live'], appParams: '', reserve1: FIXED_RESERVE1, pipFlag: '0'
+        }, function (slbErr, slbRes) {
+          if (slbErr) return cb(slbErr);
+          var cdnList = (slbRes && slbRes.cdn_list) || [];
+          var vodCdn = null;
+          for (var c = 0; c < cdnList.length; c++) {
+            if (cdnList[c] && cdnList[c].tag === 'vod') {
+              var urls = cdnList[c].url_list || [];
+              for (var u = 0; u < urls.length; u++) {
+                if (urls[u] && (trim(urls[u].tag) === 'free' || trim(urls[u].sign_type) === 'cfl')) {
+                  vodCdn = { base: trim(cdnList[c].main_addr).replace(/^http:/, 'https:'), auth: trim(urls[u].url) };
+                  break;
+                }
+              }
+              if (vodCdn) break;
+            }
+          }
+          if (!vodCdn) return cb(new Error('sin CDN de vod'));
+          var base = vodCdn.base; if (!/^https?:\/\//.test(base)) base = 'https://' + base;
+          var fmt = trim(best.videoFormat).toLowerCase() === 'ts' ? 'ts' : 'mp4';
+          var streamUrl = base.replace(/\/+$/, '') + '/vod/' + trim(best.contentId) + '_media.' + fmt;
+          var headers = { 'Content-Auth': vodCdn.auth, 'Content-License': license, 'User-Agent': UA_CDN, App: APP_ID, 'App-Version': APK_VERSION };
+          cb(null, {
+            url: streamUrl, headers: headers, mime: fmt === 'ts' ? 'video/mp2t' : 'video/mp4',
+            codec: trim(best.encodeFormat).toUpperCase(),
+            quality: trim(best.quality), duration: text(best.duration),
+            subtitles: (ep.subtitleList || []).filter(function (s) { return s && s.file && s.file[0]; }).map(function (s) {
+              return { lang: trim(s.language), url: trim(s.file[0].url), format: trim(s.file[0].fileType) || 'srt' };
+            })
+          });
+        });
+      });
+    });
+  }
+
+  function mediaScore(e) {
+    var codec = trim(e && e.encodeFormat).toLowerCase();
+    var fmt = trim(e && e.videoFormat).toLowerCase();
+    var score = 0;
+    if (codec.indexOf('h264') !== -1 || codec.indexOf('avc') !== -1) score += 0;
+    else if (codec.indexOf('h265') !== -1 || codec.indexOf('hevc') !== -1) score += 80;
+    else score += 160;
+    if (/av1|vp9|10bit|hdr/.test(codec)) score += 500;
+    if (fmt !== 'mp4') score += 2000;
+    return score;
+  }
+
+  /* Init: load cached session and seeds */
+  (function () {
+    try { var sd = JSON.parse(localStorage.getItem(SEEDS_KEY)); if (sd && sd.seeds) { seedPool = sd.seeds; seedsAt = sd.at || 0; } } catch (e) {}
+    loadSession();
+    setTimeout(function () { fetchSeeds(function () {}); }, 3000);
+  })();
+
+  window.Magis = {
+    home: home, search: search, detail: detail, resolve: resolve,
+    ensureSession: ensureSession,
+    session: session, ROOT_CODES: ROOT_CODES, ROOT_CATEGORY: ROOT_CATEGORY,
+    ROOTS: ['featured', 'movies', 'series', 'anime', 'kids', 'free'],
+    ROOT_LABELS: { featured: 'Destacado', movies: 'Películas', series: 'Series', anime: 'Anime', kids: 'Infantil', free: 'Gratis' },
+    itemCache: itemCache
+  };
+})();
