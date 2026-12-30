@@ -68,14 +68,26 @@
           if (pErr) return fail(pErr);
           try {
             av.open(finalUrl);
-            // Si NO se pudo reencaminar por el proxy, intentar pasar los
-            // headers via COOKIE (muchos modelos de AVPlay no lo respetan).
+            // Si NO se pudo reencaminar por el proxy, pasar los headers con
+            // las properties correctas: USER_AGENT es propia, el resto como
+            // SET_MODE_4K/ADAPTIVE_INFO no aplican — Content-Auth/License van
+            // por CUSTOM_MESSAGE (alias de HTTP header en Tizen 5+), con
+            // COOKIE como fallback para firmwares antiguos.
             if (finalUrl === url && headers) {
-              try {
-                var header = '';
-                for (var k in headers) header += (header ? '\r\n' : '') + k + ': ' + headers[k];
-                if (header) av.setStreamingProperty('COOKIE', header);
-              } catch (e) { /* no soportado */ }
+              var others = '';
+              for (var k in headers) {
+                try {
+                  if (/^user-agent$/i.test(k)) {
+                    av.setStreamingProperty('USER_AGENT', headers[k]);
+                  } else {
+                    others += (others ? '\r\n' : '') + k + ': ' + headers[k];
+                  }
+                } catch (e) { /* esa property no soportada */ }
+              }
+              if (others) {
+                try { av.setStreamingProperty('CUSTOM_MESSAGE', others); } catch (e) {}
+                try { av.setStreamingProperty('COOKIE', others); } catch (e) {}
+              }
             }
             av.setListener({
               onbufferingstart: live(function () { emit('onState', 'loading'); }),

@@ -583,24 +583,37 @@
           encMediaSupported: 1, liveCodeList: ['masnew_live'], appParams: '', reserve1: FIXED_RESERVE1, pipFlag: '0'
         }, function (slbErr, slbRes) {
           if (slbErr) return cb(slbErr);
-          // Los CDN con sign_type=cs rechazan todo con 403 (el token de la app
-          // solo lo acepta sign_type=cfl). Preferir cfl, usar cs solo como
-          // último recurso. XUPER hace lo mismo.
+          // Dos filtros:
+          // 1) sign_type=cfl: los CDN con sign_type=cs rechazan con 403 porque
+          //    el token de la app solo lo acepta cfl (XUPER lo documenta).
+          // 2) Cert TLS válido: muchos hosts cfl apuntan a CacheFly, que sirve
+          //    *.cachefly.net — AVPlay rechaza con PLAYER_ERROR_CONNECTION_FAILED
+          //    porque no coincide con el hostname apuntado. Preferir hosts con
+          //    cdn_id que apunte a infraestructura con cert válido (Google
+          //    Media, etc.) antes que CacheFly.
           var cdnList = (slbRes && slbRes.cdn_list) || [];
-          var preferred = null, fallback = null;
+          function certLikelyValid(entry) {
+            var id = trim(entry && entry.cdn_id).toLowerCase();
+            // CacheFly: cert *.cachefly.net no matchea hostnames custom.
+            if (/cachefly|cyx_vod_mgs/.test(id)) return false;
+            return true;
+          }
+          var cflCert = null, cflAny = null, csAny = null;
           for (var c = 0; c < cdnList.length; c++) {
-            if (!cdnList[c] || cdnList[c].tag !== 'vod') continue;
-            var urls = cdnList[c].url_list || [];
+            var entry = cdnList[c];
+            if (!entry || entry.tag !== 'vod') continue;
+            var urls = entry.url_list || [];
             for (var u = 0; u < urls.length; u++) {
               if (!urls[u] || trim(urls[u].tag) !== 'free') continue;
               var authStr = trim(urls[u].url);
               var isCfl = (trim(urls[u].sign_type) === 'cfl') || /(?:^|&)sign_type=cfl(?:&|$)/.test(authStr);
-              var slot = { base: trim(cdnList[c].main_addr).replace(/^http:/, 'https:'), auth: authStr };
-              if (isCfl && !preferred) preferred = slot;
-              else if (!fallback) fallback = slot;
+              var slot = { base: trim(entry.main_addr).replace(/^http:/, 'https:'), auth: authStr };
+              if (isCfl && certLikelyValid(entry) && !cflCert) cflCert = slot;
+              else if (isCfl && !cflAny) cflAny = slot;
+              else if (!csAny) csAny = slot;
             }
           }
-          var vodCdn = preferred || fallback;
+          var vodCdn = cflCert || cflAny || csAny;
           if (!vodCdn) return cb(new Error('sin CDN de vod'));
           var base = vodCdn.base; if (!/^https?:\/\//.test(base)) base = 'https://' + base;
           var fmt = trim(best.videoFormat).toLowerCase() === 'ts' ? 'ts' : 'mp4';
