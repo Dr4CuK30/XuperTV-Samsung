@@ -607,7 +607,13 @@
               if (!urls[u] || trim(urls[u].tag) !== 'free') continue;
               var authStr = trim(urls[u].url);
               var isCfl = (trim(urls[u].sign_type) === 'cfl') || /(?:^|&)sign_type=cfl(?:&|$)/.test(authStr);
-              var slot = { base: trim(entry.main_addr).replace(/^http:/, 'https:'), auth: authStr };
+              // Usar HTTP plano: muchos hosts cfl apuntan a CacheFly cuyo cert
+              // es *.cachefly.net y no coincide con el hostname apuntado. Por
+              // HTTPS AVPlay rechaza (PLAYER_ERROR_CONNECTION_FAILED); por HTTP
+              // el CDN sirve el TS igual, sin validación de cert. El contenido
+              // no es sensible (ya va firmado en la URL/headers).
+              var addr = trim(entry.main_addr).replace(/^https?:\/\//, '');
+              var slot = { base: 'http://' + addr, auth: authStr };
               if (isCfl && certLikelyValid(entry) && !cflCert) cflCert = slot;
               else if (isCfl && !cflAny) cflAny = slot;
               else if (!csAny) csAny = slot;
@@ -615,7 +621,7 @@
           }
           var vodCdn = cflCert || cflAny || csAny;
           if (!vodCdn) return cb(new Error('sin CDN de vod'));
-          var base = vodCdn.base; if (!/^https?:\/\//.test(base)) base = 'https://' + base;
+          var base = vodCdn.base; if (!/^https?:\/\//.test(base)) base = 'http://' + base;
           var fmt = trim(best.videoFormat).toLowerCase() === 'ts' ? 'ts' : 'mp4';
           var streamUrl = base.replace(/\/+$/, '') + '/vod/' + trim(best.contentId) + '_media.' + fmt;
           var headers = { 'Content-Auth': vodCdn.auth, 'Content-License': license, 'User-Agent': UA_CDN, App: APP_ID, 'App-Version': APK_VERSION };
