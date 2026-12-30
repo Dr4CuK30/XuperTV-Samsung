@@ -97,15 +97,39 @@
         x.send(JSON.stringify({ url: originalUrl, headers: headers || {} }));
       } catch (e) { cb(e); }
     }
+    var mpegtsPlayer = null;
+    function destroyMpegts() {
+      if (mpegtsPlayer) {
+        try { mpegtsPlayer.destroy(); } catch (e) {}
+        mpegtsPlayer = null;
+      }
+    }
+    function openUrl(url, mime) {
+      destroyMpegts();
+      var isTs = mime === 'video/mp2t' || /\.ts(\?|$)/i.test(url);
+      if (isTs && window.mpegts && window.mpegts.isSupported()) {
+        mpegtsPlayer = window.mpegts.createPlayer({ type: 'mpegts', url: url, isLive: false });
+        mpegtsPlayer.on(window.mpegts.Events.ERROR, function (type, detail) {
+          emit('onError', 'mpegts: ' + type + ' ' + (detail || ''));
+        });
+        mpegtsPlayer.attachMediaElement(video);
+        mpegtsPlayer.load();
+        mpegtsPlayer.play();
+      } else {
+        video.src = url;
+        play();
+      }
+    }
     return {
       name: 'html5',
       open: function (url, opts) {
+        var mime = (opts && opts.mime) || '';
         if (opts && opts.headers && Object.keys(opts.headers).length) {
           openViaProxy(url, opts.headers, function (err, proxied) {
             if (err || !proxied) { emit('onError', 'no se pudo preparar el stream'); return; }
-            video.src = proxied; play();
+            openUrl(proxied, mime);
           });
-        } else { video.src = url; play(); }
+        } else { openUrl(url, mime); }
       },
       toggle: function () { if (video.paused) { play(); } else { video.pause(); } },
       isPlaying: function () { return !video.paused; },
@@ -114,7 +138,7 @@
           video.currentTime = Math.max(0, Math.min(video.duration - 1, video.currentTime + deltaMs / 1000));
         }
       },
-      close: function () { video.pause(); video.removeAttribute('src'); video.load(); },
+      close: function () { destroyMpegts(); video.pause(); video.removeAttribute('src'); video.load(); },
       applyRect: function () {
         video.style.left = rect.x + 'px';
         video.style.top = rect.y + 'px';
