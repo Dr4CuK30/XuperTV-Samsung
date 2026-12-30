@@ -583,20 +583,24 @@
           encMediaSupported: 1, liveCodeList: ['masnew_live'], appParams: '', reserve1: FIXED_RESERVE1, pipFlag: '0'
         }, function (slbErr, slbRes) {
           if (slbErr) return cb(slbErr);
+          // Los CDN con sign_type=cs rechazan todo con 403 (el token de la app
+          // solo lo acepta sign_type=cfl). Preferir cfl, usar cs solo como
+          // último recurso. XUPER hace lo mismo.
           var cdnList = (slbRes && slbRes.cdn_list) || [];
-          var vodCdn = null;
+          var preferred = null, fallback = null;
           for (var c = 0; c < cdnList.length; c++) {
-            if (cdnList[c] && cdnList[c].tag === 'vod') {
-              var urls = cdnList[c].url_list || [];
-              for (var u = 0; u < urls.length; u++) {
-                if (urls[u] && (trim(urls[u].tag) === 'free' || trim(urls[u].sign_type) === 'cfl')) {
-                  vodCdn = { base: trim(cdnList[c].main_addr).replace(/^http:/, 'https:'), auth: trim(urls[u].url) };
-                  break;
-                }
-              }
-              if (vodCdn) break;
+            if (!cdnList[c] || cdnList[c].tag !== 'vod') continue;
+            var urls = cdnList[c].url_list || [];
+            for (var u = 0; u < urls.length; u++) {
+              if (!urls[u] || trim(urls[u].tag) !== 'free') continue;
+              var authStr = trim(urls[u].url);
+              var isCfl = (trim(urls[u].sign_type) === 'cfl') || /(?:^|&)sign_type=cfl(?:&|$)/.test(authStr);
+              var slot = { base: trim(cdnList[c].main_addr).replace(/^http:/, 'https:'), auth: authStr };
+              if (isCfl && !preferred) preferred = slot;
+              else if (!fallback) fallback = slot;
             }
           }
+          var vodCdn = preferred || fallback;
           if (!vodCdn) return cb(new Error('sin CDN de vod'));
           var base = vodCdn.base; if (!/^https?:\/\//.test(base)) base = 'https://' + base;
           var fmt = trim(best.videoFormat).toLowerCase() === 'ts' ? 'ts' : 'mp4';

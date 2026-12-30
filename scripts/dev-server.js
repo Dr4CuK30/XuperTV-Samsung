@@ -90,6 +90,65 @@ function proxyPortal(req, res) {
   });
 }
 
+// Stream proxy: el <video> HTML5 no puede enviar headers Content-Auth /
+// Content-License al CDN. Guardamos los headers contra un token efímero y
+// reenviamos la request con esos headers.
+var streamTokens = {};
+var TOKEN_TTL = 6 * 3600 * 1000;
+
+function cleanupTokens() {
+  var now = Date.now();
+  for (var k in streamTokens) if (now - streamTokens[k].at > TOKEN_TTL) delete streamTokens[k];
+}
+
+function stashStream(req, res) {
+  var chunks = [];
+  req.on('data', function (c) { chunks.push(c); });
+  req.on('end', function () {
+    try {
+      var body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      if (!body.url || !/^https?:\/\//.test(body.url)) { res.writeHead(400); res.end('url requerida'); return; }
+      cleanupTokens();
+      var token = Math.random().toString(36).substring(2) + Date.now().toString(36);
+      streamTokens[token] = { url: body.url, headers: body.headers || {}, at: Date.now() };
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({ token: token, playUrl: '/stream/' + token }));
+    } catch (e) { res.writeHead(400); res.end('body inválido'); }
+  });
+}
+
+function pipeStream(req, res, token) {
+  var slot = streamTokens[token];
+  if (!slot) { res.writeHead(404); res.end('token inválido'); return; }
+  var target = url.parse(slot.url);
+  var mod = target.protocol === 'http:' ? http : https;
+  var headers = {};
+  Object.keys(slot.headers).forEach(function (k) { headers[k] = slot.headers[k]; });
+  if (req.headers.range) headers['Range'] = req.headers.range;
+  headers['Host'] = target.hostname;
+  var opts = {
+    hostname: target.hostname,
+    port: target.port || (target.protocol === 'http:' ? 80 : 443),
+    path: target.path, method: 'GET', headers: headers, timeout: 15000,
+    // Varios hosts del portal apuntan a CacheFly u otros CDN cuyo certificado
+    // SSL es para *.cachefly.net, no para el nombre apuntado — Node rechaza
+    // sin esto. Solo para dev local.
+    rejectUnauthorized: false
+  };
+  console.log('[stream] ' + target.hostname + target.path + ' (range=' + (req.headers.range || 'none') + ')');
+  var upstream = mod.request(opts, function (ur) {
+    var h = { 'Access-Control-Allow-Origin': '*' };
+    ['content-type','content-length','content-range','accept-ranges'].forEach(function (k) {
+      if (ur.headers[k]) h[k] = ur.headers[k];
+    });
+    res.writeHead(ur.statusCode, h);
+    ur.pipe(res);
+  });
+  upstream.on('error', function (e) { console.log('[stream] ERR', e.message); try { res.writeHead(502); res.end(e.message); } catch (_) {} });
+  upstream.on('timeout', function () { upstream.destroy(); try { res.writeHead(504); res.end('timeout'); } catch (_) {} });
+  upstream.end();
+}
+
 var server = http.createServer(function (req, res) {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
@@ -102,6 +161,9 @@ var server = http.createServer(function (req, res) {
   }
   var u = url.parse(req.url).pathname;
   if (u === '/magis-proxy') return proxyPortal(req, res);
+  if (u === '/stream-token') return stashStream(req, res);
+  var m = u.match(/^\/stream\/([a-z0-9]+)$/);
+  if (m) return pipeStream(req, res, m[1]);
   sendStatic(req, res);
 });
 

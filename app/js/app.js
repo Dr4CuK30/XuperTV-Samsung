@@ -225,6 +225,11 @@
   }
 
   /* ---------- Reproducci\u00f3n ---------- */
+  function currentOpts() {
+    var it = queue[playing];
+    return it ? { headers: it.headers, mime: it.mime } : {};
+  }
+
   function playFrom(list, index, context) {
     if (index < 0 || index >= list.length) { return; }
     queue = list;
@@ -236,7 +241,7 @@
       window.Player.setRect(r.x, r.y, r.w, r.h);
       setPreviewUi(true, 'Cargando\u2026');
       markNowPlaying();
-      window.Player.open(currentUrl);
+      window.Player.open(currentUrl, currentOpts());
       return;
     }
     enterFullscreen(true);
@@ -252,7 +257,7 @@
     $('osd-time').textContent = '';
     $('osd-progress').style.width = '0';
     $('player-message').textContent = '';
-    if (reopen) { window.Player.open(currentUrl); }
+    if (reopen) { window.Player.open(currentUrl, currentOpts()); }
     showOsd();
   }
 
@@ -300,7 +305,7 @@
     $('osd-title').textContent = queue[next].title;
     $('osd-time').textContent = '';
     $('osd-progress').style.width = '0';
-    window.Player.open(currentUrl);
+    window.Player.open(currentUrl, currentOpts());
     if (playContext === 'tv') { markNowPlaying(); }
   }
 
@@ -652,7 +657,7 @@
         return;
       }
       hideDetail();
-      queue = [{ title: detailItem ? detailItem.title : 'Magis', url: stream.url }];
+      queue = [{ title: detailItem ? detailItem.title : 'Magis', url: stream.url, headers: stream.headers, mime: stream.mime }];
       playing = 0;
       playContext = 'catalog';
       currentUrl = stream.url;

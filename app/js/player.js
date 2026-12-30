@@ -20,13 +20,22 @@
     }
     return {
       name: 'avplay',
-      open: function (url) {
+      open: function (url, opts) {
         close();
         var mine = session;
         function live(fn) { return function (value) { if (mine === session) { fn(value); } }; }
         function fail(error) { emit('onError', (error && (error.name || error.message)) || String(error)); }
         try {
           av.open(url);
+          // Headers custom del CDN (Content-Auth, Content-License, User-Agent, etc.)
+          // AVPlay los acepta vía COOKIE/HEADER property.
+          if (opts && opts.headers) {
+            try {
+              var header = '';
+              for (var k in opts.headers) header += (header ? '\r\n' : '') + k + ': ' + opts.headers[k];
+              if (header) av.setStreamingProperty('COOKIE', header);
+            } catch (e) { /* no soportado en este modelo */ }
+          }
           av.setListener({
             onbufferingstart: live(function () { emit('onState', 'loading'); }),
             onbufferingcomplete: live(function () { emit('onState', state() === 'PAUSED' ? 'paused' : 'playing'); }),
@@ -74,9 +83,30 @@
       var promise = video.play();
       if (promise && promise.catch) { promise.catch(function () { /* el evento error informa */ }); }
     }
+    // En browser, si hay dev-proxy, pedimos al servidor un token y reproducimos
+    // la URL /stream/<token> para que el proxy inyecte los headers del CDN.
+    function openViaProxy(originalUrl, headers, cb) {
+      try {
+        var x = new XMLHttpRequest();
+        x.open('POST', '/stream-token', true);
+        x.setRequestHeader('Content-Type', 'application/json');
+        x.onload = function () {
+          try { var r = JSON.parse(x.responseText); cb(null, r.playUrl); } catch (e) { cb(e); }
+        };
+        x.onerror = function () { cb(new Error('stream-token falló')); };
+        x.send(JSON.stringify({ url: originalUrl, headers: headers || {} }));
+      } catch (e) { cb(e); }
+    }
     return {
       name: 'html5',
-      open: function (url) { video.src = url; play(); },
+      open: function (url, opts) {
+        if (opts && opts.headers && Object.keys(opts.headers).length) {
+          openViaProxy(url, opts.headers, function (err, proxied) {
+            if (err || !proxied) { emit('onError', 'no se pudo preparar el stream'); return; }
+            video.src = proxied; play();
+          });
+        } else { video.src = url; play(); }
+      },
       toggle: function () { if (video.paused) { play(); } else { video.pause(); } },
       isPlaying: function () { return !video.paused; },
       seek: function (deltaMs) {
@@ -103,7 +133,7 @@
     backend: backend.name,
     on: function (map) { handlers = map; },
     setRect: function (x, y, w, h) { rect = { x: x, y: y, w: w, h: h }; backend.applyRect(); },
-    open: function (url) { root.classList.add('playing', backend.name); emit('onState', 'loading'); backend.applyRect(); backend.open(url); },
+    open: function (url, opts) { root.classList.add('playing', backend.name); emit('onState', 'loading'); backend.applyRect(); backend.open(url, opts); },
     close: function () { backend.close(); root.classList.remove('playing', backend.name); },
     toggle: backend.toggle,
     isPlaying: backend.isPlaying,
