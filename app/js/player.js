@@ -9,6 +9,44 @@
 
   function emit(name, a, b) { if (handlers[name]) { handlers[name](a, b); } }
 
+  // Base del proxy de desarrollo/LAN para reencaminar streams que necesitan
+  // headers custom (Content-Auth, Content-License, User-Agent 'okhttp'…). El
+  // CDN responde PLAYER_ERROR_CONNECTION_FAILED al TV cuando AVPlay va directo
+  // (SSL de CacheFly no coincide con el host apuntado, y AVPlay no puede
+  // sobrescribir el User-Agent de forma confiable).
+  function proxyBase() {
+    try {
+      var h = (location && location.hostname) || '';
+      if (h === 'localhost' || h === '127.0.0.1' || h === '[::1]') return '';
+      var custom = localStorage.getItem('faro.magis.proxy');
+      if (custom && /^https?:\/\//.test(custom)) return custom.replace(/\/+$/, '');
+    } catch (e) {}
+    return null;
+  }
+
+  // Pide un token al proxy y devuelve la URL /stream/<token> para que el
+  // reproductor hable con el proxy en vez del CDN. El proxy inyecta los
+  // headers del CDN. Si no hay headers que inyectar, se usa la URL original.
+  function proxiedUrl(url, headers, cb) {
+    var base = proxyBase();
+    if (base === null || !headers || !Object.keys(headers).length) return cb(null, url);
+    try {
+      var x = new XMLHttpRequest();
+      x.open('POST', base + '/stream-token', true);
+      x.setRequestHeader('Content-Type', 'application/json');
+      x.timeout = 8000;
+      x.onload = function () {
+        try {
+          var r = JSON.parse(x.responseText);
+          cb(null, base + r.playUrl);
+        } catch (e) { cb(e); }
+      };
+      x.onerror = function () { cb(new Error('stream-token falló')); };
+      x.ontimeout = function () { cb(new Error('stream-token timeout')); };
+      x.send(JSON.stringify({ url: url, headers: headers }));
+    } catch (e) { cb(e); }
+  }
+
   function avplayBackend(av) {
     var session = 0; // descarta callbacks de un stream ya cerrado
     function state() { try { return av.getState(); } catch (e) { return 'NONE'; } }
@@ -25,29 +63,32 @@
         var mine = session;
         function live(fn) { return function (value) { if (mine === session) { fn(value); } }; }
         function fail(error) { emit('onError', (error && (error.name || error.message)) || String(error)); }
-        try {
-          av.open(url);
-          // Headers custom del CDN (Content-Auth, Content-License, User-Agent, etc.)
-          // AVPlay los acepta vía COOKIE/HEADER property.
-          if (opts && opts.headers) {
-            try {
-              var header = '';
-              for (var k in opts.headers) header += (header ? '\r\n' : '') + k + ': ' + opts.headers[k];
-              if (header) av.setStreamingProperty('COOKIE', header);
-            } catch (e) { /* no soportado en este modelo */ }
-          }
-          av.setListener({
-            onbufferingstart: live(function () { emit('onState', 'loading'); }),
-            onbufferingcomplete: live(function () { emit('onState', state() === 'PAUSED' ? 'paused' : 'playing'); }),
-            oncurrentplaytime: live(function (ms) { emit('onTime', ms, av.getDuration()); }),
-            onstreamcompleted: live(function () { emit('onState', 'ended'); }),
-            onerror: live(fail)
-          });
-          // Siempre en coordenadas 1920x1080, sea cual sea la resolución de la app.
-          av.setDisplayRect(rect.x, rect.y, rect.w, rect.h);
-          av.setDisplayMethod('PLAYER_DISPLAY_MODE_LETTER_BOX');
-          av.prepareAsync(live(function () { av.play(); emit('onState', 'playing'); }), live(fail));
-        } catch (e) { fail(e); }
+        var headers = (opts && opts.headers) || null;
+        proxiedUrl(url, headers, function (pErr, finalUrl) {
+          if (pErr) return fail(pErr);
+          try {
+            av.open(finalUrl);
+            // Si NO se pudo reencaminar por el proxy, intentar pasar los
+            // headers via COOKIE (muchos modelos de AVPlay no lo respetan).
+            if (finalUrl === url && headers) {
+              try {
+                var header = '';
+                for (var k in headers) header += (header ? '\r\n' : '') + k + ': ' + headers[k];
+                if (header) av.setStreamingProperty('COOKIE', header);
+              } catch (e) { /* no soportado */ }
+            }
+            av.setListener({
+              onbufferingstart: live(function () { emit('onState', 'loading'); }),
+              onbufferingcomplete: live(function () { emit('onState', state() === 'PAUSED' ? 'paused' : 'playing'); }),
+              oncurrentplaytime: live(function (ms) { emit('onTime', ms, av.getDuration()); }),
+              onstreamcompleted: live(function () { emit('onState', 'ended'); }),
+              onerror: live(fail)
+            });
+            av.setDisplayRect(rect.x, rect.y, rect.w, rect.h);
+            av.setDisplayMethod('PLAYER_DISPLAY_MODE_LETTER_BOX');
+            av.prepareAsync(live(function () { av.play(); emit('onState', 'playing'); }), live(fail));
+          } catch (e) { fail(e); }
+        });
       },
       toggle: function () {
         if (state() === 'PLAYING') { av.pause(); emit('onState', 'paused'); }
@@ -83,20 +124,6 @@
       var promise = video.play();
       if (promise && promise.catch) { promise.catch(function () { /* el evento error informa */ }); }
     }
-    // En browser, si hay dev-proxy, pedimos al servidor un token y reproducimos
-    // la URL /stream/<token> para que el proxy inyecte los headers del CDN.
-    function openViaProxy(originalUrl, headers, cb) {
-      try {
-        var x = new XMLHttpRequest();
-        x.open('POST', '/stream-token', true);
-        x.setRequestHeader('Content-Type', 'application/json');
-        x.onload = function () {
-          try { var r = JSON.parse(x.responseText); cb(null, r.playUrl); } catch (e) { cb(e); }
-        };
-        x.onerror = function () { cb(new Error('stream-token falló')); };
-        x.send(JSON.stringify({ url: originalUrl, headers: headers || {} }));
-      } catch (e) { cb(e); }
-    }
     var mpegtsPlayer = null;
     function destroyMpegts() {
       if (mpegtsPlayer) {
@@ -124,12 +151,10 @@
       name: 'html5',
       open: function (url, opts) {
         var mime = (opts && opts.mime) || '';
-        if (opts && opts.headers && Object.keys(opts.headers).length) {
-          openViaProxy(url, opts.headers, function (err, proxied) {
-            if (err || !proxied) { emit('onError', 'no se pudo preparar el stream'); return; }
-            openUrl(proxied, mime);
-          });
-        } else { openUrl(url, mime); }
+        proxiedUrl(url, (opts && opts.headers) || null, function (err, finalUrl) {
+          if (err || !finalUrl) { emit('onError', 'no se pudo preparar el stream'); return; }
+          openUrl(finalUrl, mime);
+        });
       },
       toggle: function () { if (video.paused) { play(); } else { video.pause(); } },
       isPlaying: function () { return !video.paused; },

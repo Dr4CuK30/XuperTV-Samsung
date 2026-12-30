@@ -26,22 +26,33 @@ encamina automáticamente por `/magis-proxy`.
 
 ## En el TV Samsung (Tizen)
 
-El webview de Tizen tampoco permite setear User-Agent. Hay tres opciones:
+El webview de Tizen no permite setear `User-Agent`, y AVPlay devuelve
+`PLAYER_ERROR_CONNECTION_FAILED` cuando va directo al CDN (varios hosts
+apuntan a CacheFly u otros, con cert `*.cachefly.net` que no coincide con
+el nombre apuntado — AVPlay valida TLS estricto y rechaza).
 
-1. **Proxy en la LAN** (recomendado): deja corriendo `node
-   scripts/dev-server.js` en un equipo accesible desde el TV (Mac, Raspberry
-   Pi, mini-PC) y setea en la app, desde la consola del inspector:
+**Solución recomendada — proxy en la LAN**:
+
+1. Deja corriendo `node scripts/dev-server.js` en un equipo de la LAN
+   (Mac, Raspberry Pi, mini-PC). El server escucha en todas las interfaces
+   del puerto 8123.
+
+2. Abre la app en el TV, abre el inspector remoto desde Chrome
+   (`chrome://inspect`) y en la consola:
    ```javascript
    localStorage.setItem('faro.magis.proxy', 'http://192.168.x.y:8123')
    ```
-   Reiniciar la app. Todas las requests al portal pasarán por ese host.
+   Cambia `192.168.x.y` por la IP del equipo donde corre el proxy.
 
-2. **Tizen Native Service** (no implementado): escribir un servicio en C++
-   que haga las requests reales con el User-Agent correcto y exponga una
-   API al webview. Equivale a lo que XUPER hace en webOS con un servicio
-   Node.js.
+3. Reinicia la app. Tanto las requests al portal como el stream del VOD
+   pasarán por el proxy: el proxy inyecta `User-Agent: okhttp/3.12.12`
+   (para el portal) y `Ranger/4.9.4-17294ac0` + `Content-Auth` +
+   `Content-License` (para el stream del CDN), e ignora la verificación
+   TLS para los hosts que apuntan a CDNs compartidos.
 
-3. **Sin proxy** (modo directo): la app intenta ir directa al portal con
-   los hosts rotatorios y DoH para saltar DNS blocking. El cifrado y los
-   demás headers están correctos, pero el portal rechazará por User-Agent.
-   Útil solo para diagnóstico.
+Alternativas (no implementadas):
+- **Tizen Native Service**: servicio en C++ equivalente al que XUPER
+  tiene en webOS (`com.webosflux.xuptertv.fidelity.service`).
+- **Ejecutable local**: empaquetar un binario proxy dentro del .wgt y
+  arrancarlo desde el webview — Tizen lo permite con privilegios de
+  partner. Fuera del alcance de este proyecto.
