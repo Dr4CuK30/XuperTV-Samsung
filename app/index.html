@@ -3,42 +3,166 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=1920, user-scalable=no">
-  <title>Faro TV</title>
+  <title>Xuper Samsung by Dr4CuK30</title>
+  <link rel="icon" type="image/png" href="icon.png">
   <link rel="stylesheet" href="css/style.css">
   <!-- API de Samsung: solo existe dentro del televisor -->
   <script src="$WEBAPIS/webapis/webapis.js"></script>
 </head>
 <body>
-  <!-- AVPlay dibuja el video en este objeto, detrás de la interfaz -->
+  <!-- AVPlay dibuja el video detrás del documento; el <video> es el equivalente en navegador -->
   <object id="avplayer" type="application/avplayer"></object>
   <video id="html5player"></video>
 
-  <div id="browse" class="screen">
-    <aside>
-      <h1>Faro TV</h1>
-      <button id="btn-lists" class="focusable side-btn">Listas M3U</button>
-      <div id="categories"></div>
-    </aside>
-    <main>
-      <header><h2 id="section-title"></h2><span id="section-count"></span></header>
-      <div id="grid"></div>
-    </main>
-  </div>
+  <div id="app">
+    <!-- Sidebar izquierdo con pestañas estilo XUPER -->
+    <div id="sidebar-bg"></div>
+    <nav id="sidebar">
+      <div id="sidebar-brand">
+        <div id="sidebar-logo"><img src="icon.png" alt="Xuper Samsung"></div>
+        <div id="sidebar-name">Xuper Samsung</div>
+        <div id="sidebar-author">by Dr4CuK30</div>
+      </div>
+      <div id="sidebar-tabs">
+        <button class="sidebar-tab focusable" data-tab="catalog">
+          <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="2"/><path d="M7 2v20"/><path d="M2 12h5"/><path d="M2 7h5"/><path d="M2 17h5"/></svg>
+          <span class="sidebar-label">Cat&aacute;logo</span>
+        </button>
+        <button class="sidebar-tab focusable" data-tab="tv">
+          <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="15" rx="2"/><polyline points="17 2 12 7 7 2"/></svg>
+          <span class="sidebar-label">TV en vivo</span>
+        </button>
+        <button class="sidebar-tab focusable" data-tab="favs">
+          <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          <span class="sidebar-label">Favoritos</span>
+        </button>
+        <button class="sidebar-tab focusable" data-tab="settings">
+          <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span class="sidebar-label">Ajustes</span>
+        </button>
+      </div>
+      <div id="sidebar-hint">
+        <span id="clock"></span>
+      </div>
+    </nav>
 
-  <div id="lists" class="screen hidden">
-    <div class="panel">
-      <h2>Listas M3U</h2>
-      <p>Agrega la URL de una lista cuyo contenido tengas derecho a ver.</p>
-      <input id="list-url" class="focusable" type="url" placeholder="https://ejemplo.org/lista.m3u">
-      <button id="btn-add" class="focusable">Agregar</button>
-      <p id="list-status" role="status"></p>
-      <div id="list-items"></div>
-      <button id="btn-close-lists" class="focusable">Volver</button>
+    <!-- Catálogo Magis: películas y series del portal -->
+    <div id="catalog" class="screen hidden">
+      <div id="catalog-content" class="scroll-y">
+        <div id="catalog-header">
+          <div id="catalog-search-row">
+            <input id="catalog-search" class="catalog-search-input focusable" type="text" placeholder="Buscar pel&iacute;culas y series...">
+            <button id="catalog-search-btn" class="addon-btn addon-btn-add focusable">Buscar</button>
+          </div>
+          <div id="catalog-tabs" class="row-items scroll-x"></div>
+        </div>
+        <div id="catalog-status" class="catalog-status"></div>
+        <div id="catalog-rows"></div>
+        <div id="catalog-search-results" class="hidden"></div>
+      </div>
+    </div>
+
+    <!-- Detalle de título (overlay) -->
+    <div id="detail-overlay" class="hidden">
+      <div id="detail-backdrop"></div>
+      <div id="detail-content">
+        <div id="detail-poster-wrap"><img id="detail-poster" alt=""></div>
+        <div id="detail-info">
+          <h2 id="detail-title"></h2>
+          <div id="detail-meta"></div>
+          <p id="detail-synopsis"></p>
+          <div id="detail-actions">
+            <button id="detail-play" class="detail-btn focusable">&#9654; Reproducir</button>
+            <button id="detail-close" class="detail-btn detail-btn-secondary focusable">Volver</button>
+          </div>
+          <div id="detail-episodes" class="hidden"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TV en vivo: vista previa + filtros + lista de canales -->
+    <div id="tv" class="screen hidden">
+      <div id="tv-left">
+        <button id="tv-preview" class="focusable">
+          <span id="tv-preview-msg">Elige un canal de la lista ▶</span>
+          <span id="tv-live-badge" class="hidden">● EN VIVO</span>
+          <span id="tv-now-title"></span>
+          <span id="tv-fs-hint" class="hidden">OK para pantalla completa</span>
+        </button>
+        <div id="tv-filters" class="row-items scroll-x"></div>
+      </div>
+      <div id="tv-channels" class="scroll-y nav-column"></div>
+    </div>
+
+    <!-- Favoritos -->
+    <div id="favs" class="screen hidden">
+      <div id="favs-content">
+        <div class="screen-header">
+          <h2 class="section-title">★ Favoritos</h2>
+          <p class="section-sub">Tus canales marcados con estrella aparecen aquí.</p>
+        </div>
+        <div id="favs-grid" class="favs-grid scroll-y"></div>
+      </div>
+    </div>
+
+
+    <!-- Ajustes -->
+    <div id="settings" class="screen hidden">
+      <div id="settings-content" class="scroll-y">
+        <div class="screen-header">
+          <h2 class="section-title">Ajustes</h2>
+          <p class="section-sub">Personaliza la experiencia para esta TV.</p>
+        </div>
+        <div class="settings-group">
+          <div class="settings-item focusable" id="setting-fontsize">
+            <div class="settings-item-icon">Aa</div>
+            <div class="settings-item-body">
+              <div class="settings-item-title">Tama&ntilde;o de texto</div>
+              <div class="settings-item-desc" id="fontsize-desc">Normal</div>
+            </div>
+          </div>
+          <div class="settings-item focusable" id="setting-clear-favs">
+            <div class="settings-item-icon">⭐</div>
+            <div class="settings-item-body">
+              <div class="settings-item-title">Borrar favoritos</div>
+              <div class="settings-item-desc">Desmarca todos los canales favoritos.</div>
+            </div>
+          </div>
+        </div>
+        <div class="settings-about">
+          <div class="settings-about-name">Xuper Samsung</div>
+          <div class="settings-about-desc">by Dr4CuK30</div>
+          <div class="settings-about-desc">Hecho en casa, con cariño</div>
+          <div class="settings-about-version">v0.1.0</div>
+        </div>
+      </div>
     </div>
   </div>
 
+  <!-- Reproductor a pantalla completa -->
   <div id="player" class="screen hidden">
+    <div id="subtitle"></div>
     <div id="player-message"></div>
+    <div id="movie-controls" class="hidden">
+      <div id="movie-title"></div>
+      <div id="movie-bottom">
+        <button id="movie-bar" class="focusable" aria-label="Avance de la película">
+          <span id="movie-track"><span id="movie-fill"></span></span>
+          <span id="movie-thumb"></span>
+          <span id="movie-bubble" class="hidden"></span>
+        </button>
+        <div id="movie-times"><span id="movie-now"></span><span id="movie-total"></span></div>
+        <div id="movie-buttons" class="row-items">
+          <button id="movie-audio" class="movie-btn focusable"></button>
+          <button id="movie-subs" class="movie-btn focusable"></button>
+          <button id="movie-quality" class="movie-btn focusable"></button>
+          <button id="movie-restart" class="movie-btn focusable">Desde el inicio</button>
+          <button id="movie-exit" class="movie-btn focusable">Salir</button>
+        </div>
+        <div id="movie-help">◀ ▶ retroceder o adelantar · OK: pausar o seguir · ▼ más opciones · Volver: salir</div>
+      </div>
+    </div>
+    <div id="movie-menu" class="hidden"></div>
     <div id="osd">
       <div id="osd-title"></div>
       <div id="osd-bar"><div id="osd-progress"></div></div>
@@ -52,7 +176,19 @@
   <script src="js/m3u.js"></script>
   <script src="js/sources.js"></script>
   <script src="js/navigation.js"></script>
+  <script src="js/tsprobe.js"></script>
+  <script src="js/tsloader.js"></script>
+  <script src="js/hls.js"></script>
+  <script src="js/hlsauth.js"></script>
+  <script src="js/subtitles.js"></script>
   <script src="js/player.js"></script>
+  <script src="js/movie.js"></script>
+  <script src="js/posters.js"></script>
+  <script src="js/md5.js"></script>
+  <script src="js/cryptojs.js"></script>
+  <script src="js/crypto-des.js"></script>
+  <script src="js/mpegts.js"></script>
+  <script src="js/magis.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

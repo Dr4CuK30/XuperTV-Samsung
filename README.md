@@ -1,10 +1,11 @@
-# Faro TV
+# Xuper Samsung by Dr4CuK30
 
 Reproductor de video para televisores Samsung (Tizen). Incluye películas abiertas y permite agregar tus propias listas M3U.
 
 - Se maneja completo con el control remoto.
 - Reproduce HLS, MPEG-TS y MP4 con AVPlay, el reproductor nativo de Samsung.
 - HTML, CSS y JavaScript, sin dependencias.
+- Interfaz inspirada en el diseño del port de XuperTV para webOS (tema oscuro con acento rojo, pestañas superiores, TV en vivo con vista previa y favoritos). El contenido sale únicamente de las listas M3U que tú agregues y del catálogo abierto incluido.
 
 > **Estado:** probado en navegador. La reproducción con AVPlay todavía no se ha verificado en un televisor real. Si la pruebas, abre un *issue* con tu modelo y el resultado.
 
@@ -96,7 +97,7 @@ tizen package -t wgt -s faro -o dist -- app
 Instálala, cambiando `NOMBRE_TV` por el nombre que viste. Si el archivo creado en `dist` se llama distinto, usa ese nombre:
 
 ```bash
-tizen install -n "Faro TV.wgt" -t NOMBRE_TV -- dist
+tizen install -n "Xuper Samsung by Dr4CuK30.wgt" -t NOMBRE_TV -- dist
 ```
 
 Ábrela:
@@ -105,18 +106,24 @@ tizen install -n "Faro TV.wgt" -t NOMBRE_TV -- dist
 tizen run -p FaroTV0001.FaroTV -t NOMBRE_TV
 ```
 
-Faro TV queda en **Apps**, junto a tus otras aplicaciones.
+Xuper Samsung queda en **Apps**, junto a tus otras aplicaciones.
 
 ## Cómo se usa
 
-| Botón | En el catálogo | Durante el video |
+La barra superior tiene tres pestañas:
+
+- **TV**: vista previa a la izquierda y lista de canales a la derecha. OK sobre un canal lo reproduce en la ventana; OK sobre la ventana lo pasa a pantalla completa. La estrella ☆ de cada fila lo marca como favorito, y las píldoras bajo la ventana filtran por **Todos**, **Favoritos** o categoría.
+- **Destacados**: tarjetas grandes y estanterías por categoría; OK reproduce a pantalla completa.
+- **Listas M3U**: agregar y quitar listas.
+
+| Botón | En los menús | Durante el video |
 |---|---|---|
 | Flechas ◀ ▶ | Mover | Saltar 10 segundos |
-| Flechas ▲ ▼ | Mover | Video o canal anterior / siguiente |
+| Flechas ▲ ▼ | Mover | Canal anterior / siguiente |
 | OK | Abrir | Pausar o continuar |
-| Volver | Salir | Volver al catálogo |
+| Volver | Volver a TV / salir | Volver al menú |
 
-**Para agregar una lista M3U:** entra a **Listas M3U**, escribe la URL y pulsa **Agregar**. En esa misma pantalla puedes quitarla.
+**Para agregar una lista M3U:** entra a **Listas M3U**, escribe la URL y pulsa **Agregar lista**. En esa misma pantalla puedes quitarla.
 
 Agrega solo listas cuyo contenido tengas derecho a ver. El proyecto no incluye ni recomienda listas de terceros.
 
@@ -134,10 +141,14 @@ Agrega solo listas cuyo contenido tengas derecho a ver. El proyecto no incluye n
 
 ## Desarrollo
 
-Para probarla en el navegador necesitas Python 3:
+Para probarla en el navegador necesitas Python 3 o Node:
 
 ```bash
 python3 -m http.server 8123 --directory app
+```
+
+```bash
+node tools/serve.js 8123
 ```
 
 Abre <http://localhost:8123>. Las flechas, Enter y Escape hacen de control remoto. Algunos navegadores no reproducen HLS, y una lista M3U solo carga si su servidor permite CORS; en la TV esa restricción no aplica.
@@ -155,9 +166,10 @@ node --test tests/
 | `app/js/navigation.js` | Movimiento del foco |
 | `app/js/player.js` | AVPlay en la TV, `<video>` en el navegador |
 | `app/js/m3u.js` | Lector de listas M3U |
-| `app/js/sources.js` | Catálogo incluido y listas del usuario |
-| `app/js/app.js` | Pantallas y eventos |
+| `app/js/sources.js` | Catálogo incluido, listas del usuario y favoritos |
+| `app/js/app.js` | Pestañas, pantallas y eventos |
 | `app/data/open-catalog.js` | Películas abiertas y streams de prueba |
+| `tools/serve.js` | Servidor estático para probar en el navegador |
 
 El código usa JavaScript ES5 para funcionar en los televisores más antiguos.
 

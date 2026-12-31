@@ -6,3 +6,8 @@ dist/
 *.crt
 *.csr
 .claude/
+.vscode/
+node_modules/
+app/.tizen-rds/
+app/Debug/
+app/tizen_web_project.yaml
