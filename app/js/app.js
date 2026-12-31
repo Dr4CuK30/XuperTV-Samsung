@@ -636,13 +636,6 @@
     });
   }
 
-  /* ---------- Reloj ---------- */
-  function updateClock() {
-    var now = new Date();
-    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
-    $('clock').textContent = pad(now.getHours()) + ':' + pad(now.getMinutes());
-  }
-
   var catalogInited = false;
   function initCatalog() {
     if (catalogInited) {
@@ -728,8 +721,6 @@
   /* ---------- Init ---------- */
   window.Platform.init();
   applyFontSize(currentFontSize());
-  updateClock();
-  setInterval(updateClock, 30000);
   reload(function () {
     setTab('tv');
     setTimeout(initCatalog, 1500);
