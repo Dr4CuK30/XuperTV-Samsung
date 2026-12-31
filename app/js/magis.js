@@ -801,6 +801,24 @@
     });
   }
 
+  // Refresca solo los CDN de vivo (token nuevo), sin re-pedir el playCode. El token
+  // del authBase caduca a los pocos minutos; esto permite renovarlo sin cortar.
+  function refreshLiveCdns(cb) {
+    ensureSession(function (err) {
+      if (err) return cb(err);
+      var apis = ['v15/getSlbInfo', 'v14/getSlbInfo'], ai = 0;
+      (function trySlb() {
+        if (ai >= apis.length) return cb(new Error('sin CDN de vivo'));
+        call(apis[ai++], slbBean(), { urgent: true }, function (sErr, sRes) {
+          if (sErr) return trySlb();
+          var cdns = liveCdnsOf(sRes);
+          if (!cdns.length) return trySlb();
+          cb(null, cdns.map(function (c) { return { host: c.host, authBase: c.authBase }; }));
+        });
+      })();
+    });
+  }
+
   function slbBean() {
     return { hasPay: '0', userIdentity: '1', type: 'merge', appVer: APK_VERSION, lang: 'es', encMediaSupported: 1, liveCodeList: ['masnew_live'], appParams: '', reserve1: FIXED_RESERVE1, pipFlag: '0' };
   }
@@ -815,6 +833,7 @@
   window.Magis = {
     home: home, search: search, detail: detail, resolve: resolve,
     liveCategories: getLiveCategories, liveChannels: getLiveChannels, resolveLive: resolveLive,
+    refreshLiveCdns: refreshLiveCdns,
     liveContentAuth: liveContentAuth,
     ensureSession: ensureSession,
     session: session, ROOT_CODES: ROOT_CODES, ROOT_CATEGORY: ROOT_CATEGORY,

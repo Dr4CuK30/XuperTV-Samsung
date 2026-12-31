@@ -17,6 +17,12 @@
   var tvRendered = 0;
   var returnFocus = null;
   var osdTimer = null;
+  var liveRefreshTimer = null;   // renueva el token del canal antes de que caduque
+  var liveWatchdog = null;       // recupera si el vivo se queda en "Cargando"
+  var liveRecovering = false;    // evita re-resoluciones solapadas
+  var liveStarted = false;       // el canal actual llegó a reproducir (no es el prebuffer inicial)
+  var LIVE_REFRESH_MS = 60000;   // el token del CDN caduca a los ~2-3 min; se renueva antes
+  var LIVE_STALL_MS = 10000;     // si sigue en "Cargando" este tiempo, se fuerza recuperación
   var ALL_TABS = ['catalog', 'tv', 'favs', 'settings', 'search'];
   var FONT_SIZES = ['normal', 'grande', 'extra-grande'];
   var catalogRoot = 'featured';
@@ -256,7 +262,72 @@
       it.stream = stream;
       it.live = true;
       it.playUrl = 'http://' + stream.cdns[0].host + '/live/' + stream.playCode + '.m3u8';
+      liveStarted = false;
       playFrom(list, index, 'tv');
+      scheduleLiveRefresh();
+    });
+  }
+
+  /* ---------- TV en vivo: renovación del token ----------
+     El authBase del CDN trae un token= que caduca a los ~2-3 min. Si no se renueva,
+     el .m3u8 empieza a dar error y el vivo se queda en "Cargando". Se renueva solo el
+     token (getSlbInfo) de forma periódica, sin cortar; si eso no basta, se re-resuelve
+     el canal entero y se reabre. */
+  function currentLiveItem() {
+    var it = queue[playing];
+    return (it && it.portal && it.channelCode && it.stream && playContext === 'tv') ? it : null;
+  }
+
+  function stopLiveRefresh() {
+    clearTimeout(liveRefreshTimer); liveRefreshTimer = null;
+    clearTimeout(liveWatchdog); liveWatchdog = null;
+    liveStarted = false;
+  }
+
+  function scheduleLiveRefresh() {
+    clearTimeout(liveRefreshTimer);
+    liveRefreshTimer = setTimeout(function () { refreshLiveAuth(false); }, LIVE_REFRESH_MS);
+  }
+
+  // Copia el token nuevo sobre el stream en uso (mismo host y playCode). Devuelve true
+  // si se renovó el host de la URL actual (entonces el refresco es sin cortes).
+  function applyFreshCdns(stream, cdns) {
+    var primaryHost = stream.cdns[0] && stream.cdns[0].host, primaryOk = false;
+    cdns.forEach(function (nc) {
+      for (var i = 0; i < stream.cdns.length; i++) {
+        if (stream.cdns[i].host === nc.host) { stream.cdns[i].authBase = nc.authBase; if (nc.host === primaryHost) { primaryOk = true; } }
+      }
+    });
+    return primaryOk;
+  }
+
+  // force = true: el vivo ya está atascado, hay que recargar ahora mismo.
+  function refreshLiveAuth(force) {
+    var it = currentLiveItem();
+    if (!it || liveRecovering) { return; }
+    liveRecovering = true;
+    window.Magis.refreshLiveCdns(function (err, cdns) {
+      var cur = currentLiveItem();
+      if (!cur || cur !== it) { liveRecovering = false; return; }
+      if (!err && cdns && applyFreshCdns(it.stream, cdns)) {
+        liveRecovering = false;
+        if (force) { liveStarted = false; window.Player.open(playUrlOf(it), currentOpts()); } // recarga con token fresco
+        scheduleLiveRefresh();
+        return;
+      }
+      // El token no bastó (o el CDN cambió): re-resolver el canal completo y reabrir.
+      window.Magis.resolveLive(it.channelCode, function (e2, fresh) {
+        liveRecovering = false;
+        var c2 = currentLiveItem();
+        if (e2 || !fresh || !c2 || c2 !== it) { if (c2 === it) { scheduleLiveRefresh(); } return; }
+        it.stream.playCode = fresh.playCode;
+        it.stream.cdns = fresh.cdns.slice();
+        it.stream.license = fresh.license;
+        it.playUrl = 'http://' + fresh.cdns[0].host + '/live/' + fresh.playCode + '.m3u8';
+        liveStarted = false;
+        window.Player.open(playUrlOf(it), currentOpts());
+        scheduleLiveRefresh();
+      });
     });
   }
 
@@ -314,6 +385,7 @@
   }
 
   function stopPlayback() {
+    stopLiveRefresh();
     window.Movie.stop();
     window.Player.close();
     clearTimeout(osdTimer);
@@ -366,6 +438,21 @@
     }, 4000);
   }
 
+  // Vigila el estado del vivo: si tras haber arrancado se queda en "Cargando"
+  // más de LIVE_STALL_MS (p. ej. token caducado), fuerza la recuperación.
+  function updateLiveWatchdog(state) {
+    if (state === 'playing') {
+      liveStarted = true;
+      clearTimeout(liveWatchdog); liveWatchdog = null;
+    } else if (state === 'loading') {
+      if (liveStarted && !liveWatchdog && !liveRecovering) {
+        liveWatchdog = setTimeout(function () { liveWatchdog = null; refreshLiveAuth(true); }, LIVE_STALL_MS);
+      }
+    } else {
+      clearTimeout(liveWatchdog); liveWatchdog = null;
+    }
+  }
+
   window.Player.on({
     onState: function (state) {
       if (state === 'ended') {
@@ -374,6 +461,7 @@
         return;
       }
       if (window.Movie.active()) { window.Movie.onState(state); return; }
+      if (playContext === 'tv') { updateLiveWatchdog(state); }
       var labels = { loading: 'Cargando\u2026', playing: 'Reproduciendo', paused: 'En pausa' };
       if (fullscreen) {
         $('osd-state').textContent = labels[state];
