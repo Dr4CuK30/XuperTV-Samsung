@@ -1,13 +1,24 @@
 # Xuper Samsung by Dr4CuK30
 
-Reproductor de video para televisores Samsung (Tizen). Incluye películas abiertas y permite agregar tus propias listas M3U.
+App para televisores **Samsung (Tizen)** que reproduce el catálogo del portal **Magis / XuperTV**: películas y series (VOD) y canales de **TV en vivo**. Es un *port* a Samsung Tizen del proyecto [XUPER-HYDRA-PORT-WEBOS](https://github.com/cristianco7/XUPER-HYDRA-PORT-WEBOS) (hecho para webOS/LG).
 
-- Se maneja completo con el control remoto.
-- Reproduce HLS, MPEG-TS y MP4 con AVPlay, el reproductor nativo de Samsung.
-- HTML, CSS y JavaScript, sin dependencias.
-- Interfaz inspirada en el diseño del port de XuperTV para webOS (tema oscuro con acento rojo, pestañas superiores, TV en vivo con vista previa y favoritos). El contenido sale únicamente de las listas M3U que tú agregues y del catálogo abierto incluido.
+- Se maneja completo con el **control remoto** y está pensada para ser **accesible** (texto grande opcional, foco bien visible, interfaz simple).
+- Tema oscuro con acento rojo y **menú lateral**: Catálogo, TV en vivo, Favoritos, Ajustes.
+- HTML, CSS y JavaScript ES5. Las únicas librerías incluidas son de reproducción/cifrado (hls.js, mpegts.js, CryptoJS).
 
-> **Estado:** probado en navegador. La reproducción con AVPlay todavía no se ha verificado en un televisor real. Si la pruebas, abre un *issue* con tu modelo y el resultado.
+> **Estado: beta (`v1.0.0-beta.1`).** Catálogo, reproducción, saltos y TV en vivo están probados en el navegador y con un simulador del reproductor de Samsung. La reproducción real en un televisor depende del modelo y de la velocidad de internet.
+
+> **Aviso.** La app se conecta a un portal de terceros (XuperTV/Magis) que no es propio ni cuenta con licencia conocida. Este repositorio es privado y de uso personal/investigativo; el contenido puede dejar de funcionar en cualquier momento. Úsalo bajo tu responsabilidad.
+
+## Cómo funciona por dentro
+
+El portal fue hecho para una app Android. Para hablar con él desde el TV/navegador hay dos retos, resueltos así:
+
+- **Catálogo y datos** (`portalCore`, cifrado 3DES): peticiones firmadas al portal.
+- **Películas** (MPEG-TS): se reproducen con **mpegts.js**; como el archivo no declara duración, se calcula por sus marcas de tiempo, lo que permite **adelantar/retroceder**, elegir **idioma** y **subtítulos**.
+- **TV en vivo** (HLS): la lista `.m3u8` lleva una firma que **caduca a los ~30-70 s**, así que se reproduce con **hls.js** usando un cargador propio que **la vuelve a firmar en cada carga**.
+- **En el TV** las peticiones van directas (Tizen con `<access origin="*">` lo permite).
+- **En el PC** el navegador bloquea esas peticiones (CORS, cabecera `User-Agent`, TLS), así que pasan por un **proxy local** (`scripts/dev-server.js`) que las reenvía. La app detecta si corre en el TV o en un navegador y elige el camino solo.
 
 ## Instalación en la TV
 
@@ -17,173 +28,143 @@ Reproductor de video para televisores Samsung (Tizen). Incluye películas abiert
 - Un computador con Windows, macOS o Linux, en la **misma red** que la TV.
 - Una cuenta Samsung gratuita, para crear el certificado.
 
+### Opción rápida: el instalador del release
+
+Descarga `Xuper Samsung by Dr4CuK30.wgt` de la pestaña **Releases** e instálalo con Tizen Studio (`tizen install`) o la extensión de VS Code. Igual necesitas Developer Mode y un certificado (pasos 2–5).
+
 ### 1. Descarga el proyecto
 
-En esta página, pulsa **Code > Download ZIP** y descomprímelo. También puedes clonarlo con Git.
+En esta página, pulsa **Code > Download ZIP** y descomprímelo, o clónalo con Git.
 
 ### 2. Instala Tizen Studio
 
 1. Descárgalo de [developer.tizen.org](https://developer.tizen.org/development/tizen-studio/download) e instálalo.
-2. Abre **Package Manager** y, en **Extension SDK**, instala:
-   - **TV Extensions**
-   - **Samsung Certificate Extension**
+2. Abre **Package Manager** y, en **Extension SDK**, instala **TV Extensions** y **Samsung Certificate Extension**.
 
 ### 3. Activa Developer Mode en la TV
 
-1. Busca la IP de tu **computador**:
-   - Windows: ejecuta `ipconfig`.
-   - macOS: Ajustes del Sistema > Red.
-   - Linux: ejecuta `hostname -I`.
-2. En la TV, abre **Apps**. En algunos modelos hay que entrar también a su configuración (el engranaje).
-3. Escribe `12345` con el control o con el teclado numérico en pantalla.
-4. Pon **Developer mode** en **On**, escribe la IP de tu computador y pulsa **OK**.
-5. Reinicia la TV: mantén pulsado el botón de encendido del control hasta que se apague y vuelva a encender.
-
-Al abrir **Apps** de nuevo debe aparecer "Develop Mode" en la parte superior.
+1. Busca la IP de tu **computador** (Windows: `ipconfig`; macOS: Ajustes > Red; Linux: `hostname -I`).
+2. En la TV abre **Apps** y escribe `12345` con el control.
+3. Pon **Developer mode** en **On**, escribe la IP del computador y pulsa **OK**.
+4. Reinicia la TV (mantén el botón de encendido hasta que se apague y vuelva).
 
 ### 4. Conecta la TV
 
 1. Busca la IP de la **TV** en Configuración > General > Red > Estado de red > Config. IP.
-2. En Tizen Studio abre **Tools > Device Manager**.
-3. Pulsa **Remote Device Manager** y luego **+**. Escribe un nombre y la IP de la TV; deja el puerto `26101`.
-4. Activa la conexión. Si la TV pide permiso, acéptalo.
+2. En Tizen Studio abre **Tools > Device Manager > Remote Device Manager**, pulsa **+**, escribe la IP de la TV y deja el puerto `26101`. Activa la conexión.
 
 ### 5. Crea el certificado
 
-Samsung solo permite instalar apps firmadas para tu televisor.
+Samsung solo instala apps firmadas para tu televisor.
 
-1. Con la TV conectada, abre **Tools > Certificate Manager** y pulsa **+**.
+1. Con la TV conectada, abre **Tools > Certificate Manager > +**.
 2. Elige **Samsung** (no *Tizen*) y luego **TV**.
-3. Ponle un nombre al perfil, por ejemplo `faro`.
-4. Crea el certificado de autor e inicia sesión con tu cuenta Samsung.
-5. Crea el certificado de distribuidor. El **DUID** de la TV debe aparecer solo; si no aparece, en Device Manager haz clic derecho sobre la TV y elige **DUID**.
+3. Ponle un nombre al perfil, por ejemplo `xuper`.
+4. Crea el certificado de autor (inicia sesión con tu cuenta Samsung) y el de distribuidor (el **DUID** de la TV debe aparecer solo).
 
-Guarda una copia del certificado y su contraseña: los necesitas para actualizar la app sin desinstalarla.
+Guarda el certificado y su contraseña: los necesitas para actualizar la app sin desinstalarla.
 
-### 6. Instala la app
+### 6. Empaqueta e instala
 
-Abre una terminal **dentro de la carpeta del proyecto**.
+Abre una terminal **dentro de la carpeta del proyecto** y deja las herramientas a mano.
 
-Primero, haz que la terminal encuentre las herramientas. En macOS o Linux:
+macOS/Linux:
 
 ```bash
 export PATH="$HOME/tizen-studio/tools:$HOME/tizen-studio/tools/ide/bin:$PATH"
 ```
 
-En Windows (PowerShell):
+Windows (PowerShell):
 
 ```powershell
 $env:Path += ";C:\tizen-studio\tools;C:\tizen-studio\tools\ide\bin"
 ```
 
-Conéctate a la TV, cambiando la IP por la suya:
+Conéctate a la TV (cambia la IP) y mira su nombre:
 
 ```bash
 sdb connect 192.168.1.50
 ```
 
-Mira el nombre de la TV, que es la última columna:
-
 ```bash
 sdb devices
 ```
 
-Empaqueta la app con tu perfil de certificado (aquí, `faro`):
+Empaqueta con tu perfil (aquí, `xuper`) e instala (cambia `NOMBRE_TV` por el de `sdb devices`):
 
 ```bash
-tizen package -t wgt -s faro -o dist -- app
+tizen package -t wgt -s xuper -o dist -- app
 ```
-
-Instálala, cambiando `NOMBRE_TV` por el nombre que viste. Si el archivo creado en `dist` se llama distinto, usa ese nombre:
 
 ```bash
 tizen install -n "Xuper Samsung by Dr4CuK30.wgt" -t NOMBRE_TV -- dist
 ```
 
-Ábrela:
-
 ```bash
 tizen run -p FaroTV0001.FaroTV -t NOMBRE_TV
 ```
 
-Xuper Samsung queda en **Apps**, junto a tus otras aplicaciones.
+Queda en **Apps**, junto a tus otras aplicaciones.
 
 ## Cómo se usa
 
-La barra superior tiene tres pestañas:
+El menú lateral tiene cuatro secciones:
 
-- **TV**: vista previa a la izquierda y lista de canales a la derecha. OK sobre un canal lo reproduce en la ventana; OK sobre la ventana lo pasa a pantalla completa. La estrella ☆ de cada fila lo marca como favorito, y las píldoras bajo la ventana filtran por **Todos**, **Favoritos** o categoría.
-- **Destacados**: tarjetas grandes y estanterías por categoría; OK reproduce a pantalla completa.
-- **Listas M3U**: agregar y quitar listas.
+- **Catálogo**: películas y series del portal. Busca arriba, filtra por categoría (Destacado, Películas, Series, Anime, Infantil, Gratis) y abre un título para ver su ficha y reproducir.
+- **TV en vivo**: vista previa a la izquierda y canales a la derecha. OK sobre un canal lo reproduce; OK sobre la vista previa lo pasa a pantalla completa. Las píldoras filtran por **Todos**, **Favoritos** o categoría del portal. La estrella ☆ marca favoritos.
+- **Favoritos**: tus canales marcados.
+- **Ajustes**: tamaño de texto y borrar favoritos.
 
-| Botón | En los menús | Durante el video |
-|---|---|---|
-| Flechas ◀ ▶ | Mover | Saltar 10 segundos |
-| Flechas ▲ ▼ | Mover | Canal anterior / siguiente |
-| OK | Abrir | Pausar o continuar |
-| Volver | Volver a TV / salir | Volver al menú |
+| Botón | En los menús | Película | TV en vivo (pantalla completa) |
+|---|---|---|---|
+| ◀ ▶ | Mover | Retroceder / adelantar | — |
+| ▲ ▼ | Mover | Más opciones / barra | Canal anterior / siguiente |
+| OK | Abrir | Pausar o seguir | Pausar o seguir |
+| Volver | Volver / salir | Salir | Salir |
 
-**Para agregar una lista M3U:** entra a **Listas M3U**, escribe la URL y pulsa **Agregar lista**. En esa misma pantalla puedes quitarla.
+En la película, abajo hay botones para **idioma**, **subtítulos**, **resolución** y volver al inicio.
 
-Agrega solo listas cuyo contenido tengas derecho a ver. El proyecto no incluye ni recomienda listas de terceros.
+## Desarrollo (probar en el PC)
 
-## Problemas frecuentes
-
-| Problema | Solución |
-|---|---|
-| La TV no conecta | Revisa que ambos equipos estén en la misma red y que la IP en Developer Mode sea la del computador. Reinicia la TV. |
-| Dejó de conectar después de unos días | Probablemente cambió la IP del computador. Actualízala en Developer Mode. |
-| Error de certificado o firma al instalar | El perfil debe ser **Samsung**, no *Tizen*, e incluir el DUID de esa TV. |
-| Error de autor distinto al actualizar | Desinstala la app de la TV y vuelve a instalarla. |
-| `tizen` o `sdb` no se reconocen | Repite el primer comando del paso 6. Si instalaste Tizen Studio en otra carpeta, ajusta la ruta. |
-| "No se pudo reproducir" | Prueba con "Sintel, tráiler (MP4)". Si ese funciona, el problema es el stream. |
-| La lista no carga | Comprueba que la URL abra en un navegador y empiece por `http://` o `https://`. |
-
-## Desarrollo
-
-Para probarla en el navegador necesitas Python 3 o Node:
+Necesitas **Node.js 18+**. La app **no** funciona abriendo el archivo directamente ni con un servidor estático simple: el portal necesita el **proxy** que trae el servidor de desarrollo.
 
 ```bash
-python3 -m http.server 8123 --directory app
+node scripts/dev-server.js
 ```
 
-```bash
-node tools/serve.js 8123
-```
+Abre **<http://localhost:8123>**. Las flechas, Enter y Escape hacen de control remoto.
 
-Abre <http://localhost:8123>. Las flechas, Enter y Escape hacen de control remoto. Algunos navegadores no reproducen HLS, y una lista M3U solo carga si su servidor permite CORS; en la TV esa restricción no aplica.
+- Para apuntar a un proxy en otra máquina (p. ej. probar con un TV en la LAN), define en el navegador: `localStorage.setItem('faro.magis.proxy', 'http://IP:8123')`.
+- Detalle del protocolo del portal y del proxy en [`MAGIS.md`](MAGIS.md).
 
-Las pruebas necesitan Node.js 18 o superior:
+Pruebas:
 
 ```bash
 node --test tests/
 ```
 
+### Estructura
+
 | Ruta | Función |
 |---|---|
-| `app/config.xml` | Manifiesto Tizen: identificador y permisos |
-| `app/js/platform.js` | Teclas del control y salida |
-| `app/js/navigation.js` | Movimiento del foco |
-| `app/js/player.js` | AVPlay en la TV, `<video>` en el navegador |
-| `app/js/m3u.js` | Lector de listas M3U |
-| `app/js/sources.js` | Catálogo incluido, listas del usuario y favoritos |
+| `app/config.xml` | Manifiesto Tizen: identificador, icono y permisos |
+| `app/index.html` · `app/css/style.css` | Interfaz (menú lateral, pantallas) |
+| `app/js/platform.js` · `navigation.js` | Teclas del control y movimiento del foco |
+| `app/js/magis.js` | Cliente del portal: sesión, catálogo, búsqueda, resolver VOD y TV en vivo |
+| `app/js/md5.js` · `crypto-des.js` · `cryptojs.js` | Firmas y cifrado 3DES del portal |
+| `app/js/player.js` | AVPlay (TV) y `<video>` (navegador); elige el reproductor según el contenido |
+| `app/js/movie.js` | Controles de película (barra, idioma, subtítulos, resolución) |
+| `app/js/tsprobe.js` · `tsloader.js` · `mpegts.js` | Duración y reproducción de MPEG-TS, con saltos |
+| `app/js/hls.js` · `hlsauth.js` | TV en vivo (HLS) con re-firma de la lista |
+| `app/js/subtitles.js` | Subtítulos SRT/VTT dibujados por la app |
+| `app/js/posters.js` | Carga de carátulas priorizando lo visible |
 | `app/js/app.js` | Pestañas, pantallas y eventos |
-| `app/data/open-catalog.js` | Películas abiertas y streams de prueba |
-| `tools/serve.js` | Servidor estático para probar en el navegador |
+| `scripts/dev-server.js` | Servidor estático + proxy para probar en el PC |
 
 El código usa JavaScript ES5 para funcionar en los televisores más antiguos.
 
-### Diferencias entre webOS y Tizen
-
-| Tema | webOS (LG) | Tizen (Samsung) |
-|---|---|---|
-| Paquete | `appinfo.json`, `.ipk` | `config.xml`, `.wgt` firmado para cada TV |
-| Botón Volver | código 461 | código 10009 |
-| Teclas multimedia | llegan directamente | requieren `tvinputdevice.registerKey` |
-| Video | `<video>` | AVPlay, detrás de la interfaz, en coordenadas 1920x1080 |
-
 ## Licencia
 
-El código está bajo licencia [MIT](LICENSE). Los videos del catálogo no forman parte del repositorio: se reproducen desde sus servidores y conservan sus propias licencias.
+Código bajo licencia [MIT](LICENSE). El contenido del portal no forma parte del repositorio y conserva sus propias condiciones.
 
-Proyecto independiente, sin relación con Samsung ni LG.
+Proyecto independiente, sin relación con Samsung, LG ni XuperTV.
