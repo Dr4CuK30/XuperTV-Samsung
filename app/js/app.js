@@ -17,7 +17,7 @@
   var tvRendered = 0;
   var returnFocus = null;
   var osdTimer = null;
-  var ALL_TABS = ['catalog', 'tv', 'favs', 'settings'];
+  var ALL_TABS = ['catalog', 'tv', 'favs', 'settings', 'search'];
   var FONT_SIZES = ['normal', 'grande', 'extra-grande'];
   var catalogRoot = 'featured';
   var catalogCache = {};
@@ -34,7 +34,8 @@
     return n;
   }
 
-  function tabButton(name) { return document.querySelector('.sidebar-tab[data-tab="' + name + '"]'); }
+  function tabButton(name) { return document.querySelector('.topnav-item[data-tab="' + name + '"]'); }
+  function rootButton(root) { return document.querySelector('.topnav-item[data-root="' + root + '"]'); }
 
   /* ---------- Tama\u00f1o de texto ---------- */
   function currentFontSize() { return localStorage.getItem(FONT_KEY) || 'normal'; }
@@ -54,7 +55,17 @@
     applyFontSize(FONT_SIZES[(i + 1) % FONT_SIZES.length]);
   }
 
-  /* ---------- Pesta\u00f1as ---------- */
+  /* ---------- Navegación (barra superior) ---------- */
+  function updateNavActive() {
+    var btns = document.querySelectorAll('.topnav-item');
+    for (var i = 0; i < btns.length; i++) {
+      var b = btns[i];
+      var active = (b.getAttribute('data-tab') === tab) ||
+        (tab === 'catalog' && b.getAttribute('data-root') === catalogRoot);
+      b.classList.toggle('active', active);
+    }
+  }
+
   function setTab(name) {
     if (tab === 'tv' && name !== 'tv' && currentUrl && !fullscreen) { stopPlayback(); }
     tab = name;
@@ -62,14 +73,20 @@
       var screen = $(id);
       if (screen) { screen.classList.toggle('hidden', id !== name); }
     });
-    var btns = document.querySelectorAll('.sidebar-tab');
-    for (var i = 0; i < btns.length; i++) {
-      btns[i].classList.toggle('active', btns[i].getAttribute('data-tab') === name);
-    }
-    if (name === 'catalog') { initCatalog(); window.Navigation.focus($('catalog-search') || tabButton('catalog')); }
+    updateNavActive();
+    if (name === 'catalog') { initCatalog(); window.Navigation.focus($('catalog-rows').querySelector('.poster-card') || rootButton(catalogRoot)); }
     else if (name === 'tv') { initLive(); window.Navigation.focus($('tv-channels').querySelector('.ch-main') || $('tv-preview')); }
     else if (name === 'favs') { renderFavs(); window.Navigation.focus($('favs-grid').firstChild || tabButton('favs')); }
-    else if (name === 'settings') { window.Navigation.focus($('setting-fontsize') || tabButton('settings')); }
+    else if (name === 'settings') { window.Navigation.focus($('setting-fontsize') || $('btn-settings')); }
+    else if (name === 'search') { window.Navigation.focus($('search-input')); }
+  }
+
+  // Abre una categoría del portal desde la barra superior.
+  function openCategory(root) {
+    catalogRoot = root;
+    initCatalog();
+    setTab('catalog');
+    loadCatalog(root);
   }
 
   /* ---------- TV en vivo: canales del portal ---------- */
@@ -425,24 +442,6 @@
   }
 
   /* ---------- Cat\u00e1logo Magis ---------- */
-  function catalogTabPill(root) {
-    var label = window.Magis.ROOT_LABELS[root] || root;
-    var pill = el('button', 'pill focusable' + (catalogRoot === root ? ' active' : ''), label);
-    pill.setAttribute('data-root', root);
-    pill.onclick = function () {
-      catalogRoot = root;
-      var pills = $('catalog-tabs').children;
-      for (var j = 0; j < pills.length; j++) pills[j].classList.toggle('active', pills[j].getAttribute('data-root') === root);
-      loadCatalog(root);
-    };
-    return pill;
-  }
-
-  function renderCatalogTabs() {
-    $('catalog-tabs').innerHTML = '';
-    window.Magis.ROOTS.forEach(function (r) { $('catalog-tabs').appendChild(catalogTabPill(r)); });
-  }
-
   function posterCard(item) {
     var card = el('button', 'poster-card focusable');
     var imgWrap = el('div', 'poster-img-wrap');
@@ -478,7 +477,6 @@
     } else {
       $('catalog-status').textContent = 'Cargando cat\u00e1logo\u2026';
       $('catalog-rows').innerHTML = '';
-      $('catalog-search-results').classList.add('hidden');
     }
     if (catalogLoading[root]) return;
     catalogLoading[root] = true;
@@ -519,7 +517,6 @@
     window.Posters.reset();
     if (tab !== 'catalog') { window.Posters.preload(firstVisible(data)); }
     $('catalog-rows').innerHTML = '';
-    $('catalog-search-results').classList.add('hidden');
     if (!data || !data.items || !data.items.length) {
       $('catalog-rows').appendChild(el('div', 'empty', 'No hay t\u00edtulos disponibles.'));
       return;
@@ -548,20 +545,19 @@
   }
 
   function catalogSearch() {
-    var q = $('catalog-search').value.trim();
+    var q = $('search-input').value.trim();
     if (!q) return;
-    $('catalog-status').textContent = 'Buscando "' + q + '"\u2026';
-    $('catalog-rows').innerHTML = '';
-    $('catalog-search-results').classList.add('hidden');
+    $('search-status').textContent = 'Buscando "' + q + '"\u2026';
+    $('search-results').innerHTML = '';
     window.Magis.search(q, 1, function (err, data) {
-      $('catalog-status').textContent = '';
-      if (err) { $('catalog-status').textContent = 'Error: ' + (err.message || err); return; }
-      if (!data.items || !data.items.length) { $('catalog-status').textContent = 'Sin resultados para "' + q + '".'; return; }
-      $('catalog-search-results').classList.remove('hidden');
-      $('catalog-search-results').innerHTML = '';
-      $('catalog-search-results').appendChild(el('h3', 'shelf-title', 'Resultados: ' + q));
+      $('search-status').textContent = '';
+      if (err) { $('search-status').textContent = 'Error: ' + (err.message || err); return; }
+      if (!data.items || !data.items.length) { $('search-status').textContent = 'Sin resultados para "' + q + '".'; return; }
       window.Posters.reset();
-      $('catalog-search-results').appendChild(posterGrid(data.items));
+      $('search-results').innerHTML = '';
+      $('search-results').appendChild(posterGrid(data.items));
+      var first = $('search-results').querySelector('.poster-card');
+      if (first) { window.Navigation.focus(first); }
     });
   }
 
@@ -643,11 +639,6 @@
       return;
     }
     catalogInited = true;
-    renderCatalogTabs();
-    $('catalog-search-btn').onclick = catalogSearch;
-    $('catalog-search').addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' || window.Platform.keyName(e) === 'ok') catalogSearch();
-    });
     $('detail-play').onclick = function () {
       if (!detailItem) return;
       resolveAndPlay(detailItem.id, '', detailItem.title);
@@ -678,9 +669,9 @@
       if (window.Movie.active()) { window.Movie.key(key); } else { playerKey(key); }
       return;
     }
-    var typing = document.activeElement === $('catalog-search');
+    var typing = document.activeElement === $('search-input');
     if (typing && (key === 'imeDone' || key === 'imeCancel')) {
-      window.Navigation.focus($('catalog-search-btn'));
+      window.Navigation.focus($('search-btn'));
       return;
     }
     if (typing && (key === 'left' || key === 'right')) { return; }
@@ -699,15 +690,38 @@
     if (document.hidden) { window.Player.suspend(); } else { window.Player.restore(); }
   });
 
-  /* ---------- Sidebar ---------- */
-  var sidebarBtns = document.querySelectorAll('.sidebar-tab');
-  for (var i = 0; i < sidebarBtns.length; i++) {
+  /* ---------- Barra superior ---------- */
+  var navBtns = document.querySelectorAll('.topnav-item');
+  for (var i = 0; i < navBtns.length; i++) {
     (function (btn) {
-      btn.onclick = function () { setTab(btn.getAttribute('data-tab')); };
-    })(sidebarBtns[i]);
+      var root = btn.getAttribute('data-root');
+      btn.onclick = root ? function () { openCategory(root); } : function () { setTab(btn.getAttribute('data-tab')); };
+    })(navBtns[i]);
   }
+  $('btn-search').onclick = function () { setTab('search'); };
+  $('btn-settings').onclick = function () { setTab('settings'); };
+  $('search-btn').onclick = catalogSearch;
+  $('search-input').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || window.Platform.keyName(e) === 'ok') { catalogSearch(); }
+  });
 
   $('tv-preview').onclick = function () { if (currentUrl) { enterFullscreen(false); } };
+
+  /* ---------- Reloj y conexión ---------- */
+  function updateClock() {
+    var now = new Date();
+    var h = now.getHours(), m = now.getMinutes();
+    var ampm = h < 12 ? 'AM' : 'PM';
+    h = h % 12; if (h === 0) { h = 12; }
+    $('clock').textContent = h + ':' + (m < 10 ? '0' : '') + m + ' ' + ampm;
+  }
+  function updateConn() {
+    var online = typeof navigator.onLine === 'boolean' ? navigator.onLine : true;
+    $('conn-icon').classList.toggle('offline', !online);
+    $('conn-icon').title = online ? 'Conectado' : 'Sin conexión';
+  }
+  window.addEventListener('online', updateConn);
+  window.addEventListener('offline', updateConn);
 
   /* ---------- Ajustes ---------- */
   if ($('setting-fontsize')) { $('setting-fontsize').onclick = cycleFontSize; }
@@ -721,6 +735,9 @@
   /* ---------- Init ---------- */
   window.Platform.init();
   applyFontSize(currentFontSize());
+  updateClock();
+  setInterval(updateClock, 15000);
+  updateConn();
   reload(function () {
     setTab('tv');
     setTimeout(initCatalog, 1500);

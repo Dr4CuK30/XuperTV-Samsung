@@ -46,25 +46,33 @@
     var sign = direction === 'right' || direction === 'down' ? 1 : -1;
     var currentRow = closest(current, 'row-items');
     var currentColumn = closest(current, 'nav-column');
-    var best = null;
-    var bestScore = Infinity;
-    candidates.forEach(function (candidate) {
-      if (candidate === current) { return; }
-      // Dentro de una fila horizontal, ◀ ▶ no saltan a otra fila.
-      if (horizontal && currentRow && closest(candidate, 'row-items') !== currentRow) { return; }
-      // ▲ ▼ no entran ni salen de una columna aparte (p. ej. lista de canales).
-      if (!horizontal && closest(candidate, 'nav-column') !== currentColumn) { return; }
-      var to = candidate.getBoundingClientRect();
-      var dx = (to.left + to.width / 2) - (from.left + from.width / 2);
-      var dy = (to.top + to.height / 2) - (from.top + from.height / 2);
-      var main = (horizontal ? dx : dy) * sign;
-      var cross = Math.abs(horizontal ? dy : dx);
-      if (main < 5) { return; }
-      // En horizontal dentro del mismo contenedor, no cambiar de fila.
-      if (horizontal && candidate.parentNode === current.parentNode && cross > from.height / 2) { return; }
-      var score = main + cross * 2;
-      if (score < bestScore) { bestScore = score; best = candidate; }
-    });
+
+    // sameColumn = true: ▲ ▼ se quedan dentro de la columna (p. ej. lista de canales).
+    function pick(sameColumn) {
+      var best = null;
+      var bestScore = Infinity;
+      candidates.forEach(function (candidate) {
+        if (candidate === current) { return; }
+        // Dentro de una fila horizontal, ◀ ▶ no saltan a otra fila.
+        if (horizontal && currentRow && closest(candidate, 'row-items') !== currentRow) { return; }
+        if (!horizontal && sameColumn && closest(candidate, 'nav-column') !== currentColumn) { return; }
+        var to = candidate.getBoundingClientRect();
+        var dx = (to.left + to.width / 2) - (from.left + from.width / 2);
+        var dy = (to.top + to.height / 2) - (from.top + from.height / 2);
+        var main = (horizontal ? dx : dy) * sign;
+        var cross = Math.abs(horizontal ? dy : dx);
+        if (main < 5) { return; }
+        // En horizontal dentro del mismo contenedor, no cambiar de fila.
+        if (horizontal && candidate.parentNode === current.parentNode && cross > from.height / 2) { return; }
+        var score = main + cross * 2;
+        if (score < bestScore) { bestScore = score; best = candidate; }
+      });
+      return best;
+    }
+
+    var best = pick(true);
+    // Si no hay nada dentro de la columna (borde de la lista), ▲ ▼ pueden salir (a la barra superior, etc.).
+    if (!best && !horizontal && currentColumn) { best = pick(false); }
     return focus(best);
   }
 

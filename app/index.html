@@ -15,50 +15,56 @@
   <video id="html5player"></video>
 
   <div id="app">
-    <!-- Sidebar izquierdo con pestañas estilo XUPER -->
-    <div id="sidebar-bg"></div>
-    <nav id="sidebar">
-      <div id="sidebar-brand">
-        <div id="sidebar-logo"><img src="icon.png" alt="Xuper Samsung"></div>
-        <div id="sidebar-name">Xuper Samsung</div>
-        <div id="sidebar-author">by Dr4CuK30</div>
+    <!-- Barra superior estilo XUPER -->
+    <nav id="topbar">
+      <div id="topbar-brand">
+        <div id="topbar-logo"><img src="icon.png" alt="Xuper Samsung"></div>
+        <div id="topbar-brand-text">
+          <div id="topbar-name">XUPER SAMSUNG</div>
+          <div id="topbar-author">by Dr4CuK30</div>
+        </div>
       </div>
-      <div id="sidebar-tabs">
-        <button class="sidebar-tab focusable" data-tab="catalog">
-          <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="2"/><path d="M7 2v20"/><path d="M2 12h5"/><path d="M2 7h5"/><path d="M2 17h5"/></svg>
-          <span class="sidebar-label">Cat&aacute;logo</span>
-        </button>
-        <button class="sidebar-tab focusable" data-tab="tv">
-          <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="15" rx="2"/><polyline points="17 2 12 7 7 2"/></svg>
-          <span class="sidebar-label">TV en vivo</span>
-        </button>
-        <button class="sidebar-tab focusable" data-tab="favs">
-          <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-          <span class="sidebar-label">Favoritos</span>
-        </button>
-        <button class="sidebar-tab focusable" data-tab="settings">
-          <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          <span class="sidebar-label">Ajustes</span>
-        </button>
+      <div id="topnav" class="scroll-x">
+        <button class="topnav-item focusable" data-tab="tv">TV</button>
+        <button class="topnav-item focusable" data-root="featured">DESTACADOS</button>
+        <button class="topnav-item focusable" data-root="movies">PEL&Iacute;CULAS</button>
+        <button class="topnav-item focusable" data-root="series">SERIES</button>
+        <button class="topnav-item focusable" data-root="kids">KIDS</button>
+        <button class="topnav-item focusable" data-root="anime">ANIME</button>
+        <button class="topnav-item focusable" data-root="free">GRATIS</button>
+        <button class="topnav-item focusable" data-tab="favs">FAVORITOS</button>
       </div>
-      <div id="sidebar-hint">
-        <span id="sidebar-version">v1.0.0-beta.1</span>
+      <div id="topbar-right">
+        <button id="btn-search" class="topbar-icon-btn focusable" aria-label="Buscar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        </button>
+        <button id="btn-settings" class="topbar-icon-btn focusable" aria-label="Ajustes">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="8" cy="18" r="2" fill="currentColor"/></svg>
+        </button>
+        <span id="conn-icon" title="Conexión">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 8.5a16 16 0 0 1 20 0"/><path d="M5 12a11 11 0 0 1 14 0"/><path d="M8.5 15.5a6 6 0 0 1 7 0"/><circle cx="12" cy="19" r="1" fill="currentColor" stroke="none"/></svg>
+        </span>
+        <span id="clock"></span>
       </div>
     </nav>
 
-    <!-- Catálogo Magis: películas y series del portal -->
+    <!-- Catálogo Magis: la categoría activa la elige la barra superior -->
     <div id="catalog" class="screen hidden">
       <div id="catalog-content" class="scroll-y">
-        <div id="catalog-header">
-          <div id="catalog-search-row">
-            <input id="catalog-search" class="catalog-search-input focusable" type="text" placeholder="Buscar pel&iacute;culas y series...">
-            <button id="catalog-search-btn" class="addon-btn addon-btn-add focusable">Buscar</button>
-          </div>
-          <div id="catalog-tabs" class="row-items scroll-x"></div>
-        </div>
         <div id="catalog-status" class="catalog-status"></div>
         <div id="catalog-rows"></div>
-        <div id="catalog-search-results" class="hidden"></div>
+      </div>
+    </div>
+
+    <!-- Búsqueda -->
+    <div id="search" class="screen hidden">
+      <div id="search-content" class="scroll-y">
+        <div id="search-row">
+          <input id="search-input" class="catalog-search-input focusable" type="text" placeholder="Buscar pel&iacute;culas y series...">
+          <button id="search-btn" class="addon-btn addon-btn-add focusable">Buscar</button>
+        </div>
+        <div id="search-status" class="catalog-status"></div>
+        <div id="search-results"></div>
       </div>
     </div>
 
