@@ -1,4 +1,4 @@
-// Dev server para Faro TV: sirve archivos estáticos de app/ y actúa como proxy
+// Dev server para Xuper Samsung: sirve archivos estáticos de app/ y actúa como proxy
 // para las requests del portal Magis, agregando el User-Agent "okhttp/3.12.12"
 // que el browser no permite setear vía XHR.
 //
@@ -133,9 +133,6 @@ function pipeStream(req, res, token) {
   var headers = {};
   Object.keys(slot.headers).forEach(function (k) { headers[k] = slot.headers[k]; });
   if (req.headers.range) headers['Range'] = req.headers.range;
-  // ?from=<byte>: sirve la película desde ese punto (saltos en el navegador)
-  var from = parseInt(url.parse(req.url, true).query.from, 10);
-  if (from > 0) headers['Range'] = 'bytes=' + from + '-';
   headers['Host'] = target.hostname;
   var opts = {
     hostname: target.hostname,

@@ -60,7 +60,6 @@
   }
 
   function paintButtons() {
-    $('movie-play').textContent = state === 'paused' ? '▶ Seguir' : '❚❚ Pausa';
     var track = audio.filter(function (a) { return a.id === audioId; })[0];
     $('movie-audio').textContent = 'Idioma: ' + (track ? track.name : 'Original');
     $('movie-subs').textContent = 'Subtítulos: ' + (subIndex < 0 ? 'No' : langName(movie.subtitles[subIndex].lang));
@@ -83,11 +82,15 @@
     $('player').classList.remove('controls-on');
   }
 
+  function paintMessage() {
+    $('player-message').textContent = { loading: 'Cargando…', paused: '❚❚ En pausa · OK para seguir' }[state] || '';
+  }
+
   function notice(text) {
     landing = null;
     $('player-message').textContent = text;
     clearTimeout(noticeTimer);
-    noticeTimer = setTimeout(function () { $('player-message').textContent = ''; }, 5000);
+    noticeTimer = setTimeout(paintMessage, 5000);
   }
 
   /* ---------- Avance ---------- */
@@ -296,7 +299,7 @@
   function onState(next) {
     state = next;
     clearTimeout(noticeTimer);
-    $('player-message').textContent = next === 'loading' ? 'Cargando…' : '';
+    paintMessage();
     paintButtons();
     show();
   }
@@ -311,11 +314,23 @@
       loadAudio();
       paintButtons();
       if (resumeAt) { jumpTo(resumeAt); resumeAt = 0; }
+    } else if (!audio.length && window.Player.audioTracks().length) {
+      loadAudio();
+      paintButtons();
     }
     if (target === null) { paintTime(); }
   }
 
-  function toggle() { commit(); window.Player.toggle(); }
+  // Con la barra en movimiento, OK confirma el salto; no debe además pausar.
+  function toggle() {
+    if (target !== null) { commit(); return; }
+    window.Player.toggle();
+  }
+
+  function setPlaying(on) {
+    commit();
+    if (window.Player.isPlaying() !== on) { window.Player.toggle(); }
+  }
 
   function key(name) {
     if (visible('movie-menu')) {
@@ -329,23 +344,20 @@
     var wasVisible = visible('movie-controls');
     show();
     if (name === 'playpause') { toggle(); }
-    else if (name === 'play') { if (!window.Player.isPlaying()) { toggle(); } }
-    else if (name === 'pause') { if (window.Player.isPlaying()) { toggle(); } }
+    else if (name === 'play') { setPlaying(true); }
+    else if (name === 'pause') { setPlaying(false); }
     else if (name === 'rewind') { scrub(-1); }
     else if (name === 'forward') { scrub(1); }
     else if (document.activeElement === $('movie-bar')) {
       if (name === 'left') { scrub(-1); }
       else if (name === 'right') { scrub(1); }
       else if (name === 'ok') { toggle(); }
-      else if (name === 'down' || !wasVisible) { window.Navigation.focus($('movie-play')); }
+      else if (name === 'down' && wasVisible) { window.Navigation.focus($('movie-audio')); }
     } else if (name === 'up') { window.Navigation.focus($('movie-bar')); }
     else if (name === 'left' || name === 'right') { window.Navigation.move($('movie-buttons'), name); }
     else if (name === 'ok') { document.activeElement.click(); }
   }
 
-  $('movie-play').onclick = toggle;
-  $('movie-back').onclick = function () { scrub(-1); show(); };
-  $('movie-forward').onclick = function () { scrub(1); show(); };
   $('movie-restart').onclick = function () { if (total) { moveTo(0); commit(); } };
   $('movie-audio').onclick = audioMenu;
   $('movie-subs').onclick = subtitleMenu;

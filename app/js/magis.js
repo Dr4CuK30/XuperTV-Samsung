@@ -649,6 +649,144 @@
     return score;
   }
 
+  /* ---------- TV en vivo ----------
+     Distinta a VOD: el stream es un HLS (.m3u8) y el Content-Auth lleva una
+     firma (sign2) que caduca a los ~30-70 s. Hay que re-firmar cada segmento,
+     cosa que AVPlay no puede hacer solo: por eso la TV en vivo pasa por el
+     proxy, que re-firma en cada petición (igual que el servicio de XUPER). */
+  var LIVE_SALT = [115, 97, 108, 116, 51, 51, 51, 51, 61, 52, 152, 13, 10, 21, 50, 201, 195, 130, 23, 8, 192];
+  var LIVE_COLUMN = '76182';
+  var liveCategoriesCache = null;
+  var liveChannelCache = {};
+
+  function bareHost(u) {
+    var r = typeof u === 'string' ? u : '';
+    r = r.replace(/^https?:\/\//, '');
+    var i = r.indexOf('/');
+    return i >= 0 ? r.slice(0, i) : r;
+  }
+
+  // sign2 = MD5( "token=…&sign2_method=sign_o3&instance=0&start_moment=<ms>" + LIVE_SALT )
+  function signO3(token, moment) {
+    var C = window.CryptoJS;
+    var prefix = C.enc.Utf8.parse('token=' + token + '&sign2_method=sign_o3&instance=0&start_moment=' + moment);
+    var salt = C.lib.WordArray.create(new Uint8Array(LIVE_SALT));
+    return C.MD5(prefix.concat(salt)).toString();
+  }
+
+  function liveCdnsOf(slb) {
+    var list = (slb && slb.cdn_list) || [], out = [], seen = {};
+    function add(addr, authBase) { var h = bareHost(addr); if (h && !seen[h]) { seen[h] = true; out.push({ host: h, authBase: authBase }); } }
+    for (var pass = 0; pass < 2; pass++) {
+      for (var c = 0; c < list.length; c++) {
+        var cdn = list[c];
+        if (!cdn || cdn.tag !== 'live') continue;
+        var urls = cdn.url_list || [];
+        for (var u = 0; u < urls.length; u++) {
+          var auth = (urls[u] && urls[u].url) || '';
+          var isCfl = trim(urls[u].sign_type) === 'cfl' || /(?:^|&)sign_type=cfl(?:&|$)/.test(auth);
+          // Primera pasada: solo cfl (los demás responden 403). Segunda: lo que haya con token.
+          if ((pass === 0 && isCfl) || (pass === 1 && auth.indexOf('token=') !== -1)) {
+            add(cdn.main_addr, auth); if (cdn.spared_addr) add(cdn.spared_addr, auth);
+          }
+        }
+      }
+      if (out.length) return out;
+    }
+    return out;
+  }
+
+  // Devuelve un Content-Auth recién firmado para un CDN de vivo.
+  function liveContentAuth(authBase) {
+    var m = authBase.match(/token=([0-9a-fA-F]{32})/);
+    var token = m ? m[1] : '';
+    var moment = Date.now();
+    return authBase + '&sign2_method=sign_o3&instance=0&start_moment=' + moment + '&sign2=' + signO3(token, moment);
+  }
+
+  function getLiveCategories(cb) {
+    if (liveCategoriesCache) return cb(null, liveCategoriesCache);
+    ensureSession(function (err) {
+      if (err) return cb(err);
+      call('getNextColumns', { columnCode: 'masnew_live', pageNum: 1, pageSize: 200, version: '' }, function (cErr, data) {
+        if (cErr) return cb(cErr);
+        var cols = (data && (data.recommendList || data.columnList)) || [], out = [];
+        for (var i = 0; i < cols.length; i++) {
+          var col = cols[i];
+          if (col && col.columnId) out.push({ id: col.columnId, name: text(col.name || col.title || col.alias || 'Categoría ' + (i + 1)) });
+        }
+        liveCategoriesCache = out;
+        cb(null, out);
+      });
+    });
+  }
+
+  function getLiveChannels(columnId, page, cb) {
+    if (typeof columnId === 'function') { cb = columnId; columnId = LIVE_COLUMN; page = 1; }
+    if (typeof page === 'function') { cb = page; page = 1; }
+    ensureSession(function (err) {
+      if (err) return cb(err);
+      call('v6/getLiveData', { columnId: columnId || LIVE_COLUMN, dataVersion: '', pageSize: 200, pageNum: Math.max(1, page || 1), expireTimeStr: '' }, function (cErr, data) {
+        if (cErr) return cb(cErr);
+        var raw = (data && data.channelList) || [], out = [], seen = {};
+        for (var i = 0; i < raw.length; i++) {
+          var c = raw[i];
+          if (!c || !c.channelCode || seen[c.channelCode]) continue;
+          seen[c.channelCode] = true;
+          var logo = text(c.posterUrl) || (c.posterList && c.posterList[0] && text(c.posterList[0].fileUrl)) || '';
+          var ch = { channelCode: c.channelCode, index: c.channelNumber || out.length + 1, title: text(c.name || c.alias || 'Canal ' + (out.length + 1)), logo: logo };
+          liveChannelCache[c.channelCode] = ch;
+          out.push(ch);
+        }
+        cb(null, { channels: out });
+      });
+    });
+  }
+
+  function resolveLive(channelCode, cb) {
+    ensureSession(function (err) {
+      if (err) return cb(err);
+      var beans = [
+        { channelCode: channelCode, type: '1' },
+        { channelCode: channelCode, columnId: LIVE_COLUMN, type: '1' },
+        { channelCode: channelCode, columnId: 0, type: '1' }
+      ];
+      var bi = 0;
+      (function tryBean() {
+        call('v4/startPlayLive', beans[bi++], { urgent: true }, function (pErr, pRes) {
+          if (pErr) { if (bi < beans.length && pErr.portalCode !== 'portal200001') return tryBean(); return cb(pErr); }
+          var addrs = (pRes && pRes.liveAddressList) || [], play = null;
+          for (var i = 0; i < addrs.length; i++) if (addrs[i] && addrs[i].playCode && addrs[i].license) { play = addrs[i]; break; }
+          if (!play) play = addrs[0];
+          if (!play || !play.license) return cb(new Error('el portal no devolvió licencia para el canal'));
+          var slb = slbBean();
+          var apis = ['v15/getSlbInfo', 'v14/getSlbInfo'], ai = 0;
+          (function trySlb() {
+            if (ai >= apis.length) return cb(new Error('el portal no expuso CDN de vivo'));
+            call(apis[ai++], slb, { urgent: true }, function (sErr, sRes) {
+              if (sErr) return trySlb();
+              var cdns = liveCdnsOf(sRes);
+              if (!cdns.length) return trySlb();
+              var code = play.playCode || channelCode;
+              var ch = liveChannelCache[channelCode] || {};
+              cb(null, {
+                live: true, channelCode: channelCode, playCode: code,
+                title: text(play.name || ch.title || channelCode),
+                license: trim(play.license),
+                cdns: cdns.map(function (c) { return { host: c.host, authBase: c.authBase }; }),
+                mime: 'application/x-mpegurl'
+              });
+            });
+          })();
+        });
+      })();
+    });
+  }
+
+  function slbBean() {
+    return { hasPay: '0', userIdentity: '1', type: 'merge', appVer: APK_VERSION, lang: 'es', encMediaSupported: 1, liveCodeList: ['masnew_live'], appParams: '', reserve1: FIXED_RESERVE1, pipFlag: '0' };
+  }
+
   /* Init: load cached session and seeds */
   (function () {
     try { var sd = JSON.parse(localStorage.getItem(SEEDS_KEY)); if (sd && sd.seeds) { seedPool = sd.seeds; seedsAt = sd.at || 0; } } catch (e) {}
@@ -658,6 +796,8 @@
 
   window.Magis = {
     home: home, search: search, detail: detail, resolve: resolve,
+    liveCategories: getLiveCategories, liveChannels: getLiveChannels, resolveLive: resolveLive,
+    liveContentAuth: liveContentAuth,
     ensureSession: ensureSession,
     session: session, ROOT_CODES: ROOT_CODES, ROOT_CATEGORY: ROOT_CATEGORY,
     ROOTS: ['featured', 'movies', 'series', 'anime', 'kids', 'free'],

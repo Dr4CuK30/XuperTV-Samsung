@@ -1,4 +1,4 @@
-# Faro TV
+# Xuper Samsung by Dr4CuK30
 
 Reproductor de video para televisores Samsung (Tizen). Incluye películas abiertas y permite agregar tus propias listas M3U.
 
@@ -97,7 +97,7 @@ tizen package -t wgt -s faro -o dist -- app
 Instálala, cambiando `NOMBRE_TV` por el nombre que viste. Si el archivo creado en `dist` se llama distinto, usa ese nombre:
 
 ```bash
-tizen install -n "Faro TV.wgt" -t NOMBRE_TV -- dist
+tizen install -n "Xuper Samsung by Dr4CuK30.wgt" -t NOMBRE_TV -- dist
 ```
 
 Ábrela:
@@ -106,7 +106,7 @@ tizen install -n "Faro TV.wgt" -t NOMBRE_TV -- dist
 tizen run -p FaroTV0001.FaroTV -t NOMBRE_TV
 ```
 
-Faro TV queda en **Apps**, junto a tus otras aplicaciones.
+Xuper Samsung queda en **Apps**, junto a tus otras aplicaciones.
 
 ## Cómo se usa
 

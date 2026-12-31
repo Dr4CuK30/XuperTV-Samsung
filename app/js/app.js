@@ -1,13 +1,12 @@
 (function () {
   'use strict';
   var PAGE = 60;
-  var SHELF_MAX = 40;
   var FONT_KEY = 'faro.fontsize';
   var $ = function (id) { return document.getElementById(id); };
   var items = [];
   var groups = {};
   var groupNames = [];
-  var tab = 'home';
+  var tab = 'tv';
   var fullscreen = false;
   var queue = [];
   var playing = -1;
@@ -18,11 +17,14 @@
   var tvRendered = 0;
   var returnFocus = null;
   var osdTimer = null;
-  var ALL_TABS = ['home', 'catalog', 'tv', 'lists', 'favs', 'settings'];
+  var ALL_TABS = ['catalog', 'tv', 'favs', 'settings'];
   var FONT_SIZES = ['normal', 'grande', 'extra-grande'];
   var catalogRoot = 'featured';
   var catalogCache = {};
-  var catalogLoading = false;
+  var catalogLoading = {};
+  var CATALOG_KEY = 'faro.catalog.';
+  var CATALOG_MAX_AGE = 3 * 24 * 3600 * 1000;
+  var CATALOG_FRESH = 6 * 3600 * 1000;
   var detailItem = null;
 
   function el(tag, cls, text) {
@@ -64,69 +66,44 @@
     for (var i = 0; i < btns.length; i++) {
       btns[i].classList.toggle('active', btns[i].getAttribute('data-tab') === name);
     }
-    if (name === 'home') { window.Navigation.focus($('hero').firstChild || tabButton('home')); }
-    else if (name === 'catalog') { initCatalog(); window.Navigation.focus($('catalog-search') || tabButton('catalog')); }
-    else if (name === 'tv') { window.Navigation.focus($('tv-channels').querySelector('.ch-main') || $('tv-preview')); }
-    else if (name === 'lists') { renderLists(); window.Navigation.focus($('list-url') || tabButton('lists')); }
+    if (name === 'catalog') { initCatalog(); window.Navigation.focus($('catalog-search') || tabButton('catalog')); }
+    else if (name === 'tv') { initLive(); window.Navigation.focus($('tv-channels').querySelector('.ch-main') || $('tv-preview')); }
     else if (name === 'favs') { renderFavs(); window.Navigation.focus($('favs-grid').firstChild || tabButton('favs')); }
     else if (name === 'settings') { window.Navigation.focus($('setting-fontsize') || tabButton('settings')); }
   }
 
-  /* ---------- Destacados ---------- */
-  function artFor(item, cls) {
-    var art = el('div', cls, item.title.charAt(0).toUpperCase());
-    if (item.logo) {
-      var img = el('img');
-      img.alt = '';
-      img.onerror = function () { if (img.parentNode) { art.removeChild(img); } };
-      img.src = item.logo;
-      art.appendChild(img);
-    }
-    return art;
+  /* ---------- TV en vivo: canales del portal ---------- */
+  var liveCats = [];          // categorías del portal
+  var liveCache = {};         // canales por filtro: 'all' o 'live:<id>'
+  var liveInited = false;
+  var liveLoading = {};
+
+  function portalItem(ch) {
+    return { title: ch.title, logo: ch.logo, url: 'magis:' + ch.channelCode, channelCode: ch.channelCode, portal: true };
   }
 
-  function heroCard(item, q, idx) {
-    var card = el('button', 'hero-card focusable');
-    card.appendChild(artFor(item, 'hero-letter'));
-    card.appendChild(el('div', 'hero-title', item.title));
-    card.onclick = function () { returnFocus = card; playFrom(q, idx, 'home'); };
-    return card;
-  }
-
-  function smallCard(item, q, idx) {
-    var card = el('button', 'card focusable');
-    card.appendChild(artFor(item, 'card-art'));
-    card.appendChild(el('div', 'card-title', item.title));
-    card.onclick = function () { returnFocus = card; playFrom(q, idx, 'home'); };
-    return card;
-  }
-
-  function renderHome() {
-    $('hero').innerHTML = '';
-    $('shelves').innerHTML = '';
-    if (!items.length) {
-      $('shelves').appendChild(el('div', 'empty', 'No hay contenido todav\u00eda. Agrega una lista en Listas M3U.'));
-      return;
-    }
-    var heroItems = items.filter(function (it) { return window.OPEN_CATALOG.indexOf(it) === -1; }).slice(0, 2);
-    if (heroItems.length < 2) { heroItems = items.slice(0, 2); }
-    heroItems.forEach(function (it) {
-      var list = groups[it.group] || items;
-      $('hero').appendChild(heroCard(it, list, list.indexOf(it)));
-    });
-    groupNames.forEach(function (name) {
-      var list = groups[name];
-      var title = el('h3', 'shelf-title', name);
-      var extra = list.length > SHELF_MAX ? ' \u00b7 m\u00e1s en TV' : '';
-      title.appendChild(el('small', '', list.length + (list.length === 1 ? ' t\u00edtulo' : ' t\u00edtulos') + extra));
-      $('shelves').appendChild(title);
-      var row = el('div', 'row-items scroll-x');
-      list.slice(0, SHELF_MAX).forEach(function (it, i) { row.appendChild(smallCard(it, list, i)); });
-      $('shelves').appendChild(row);
+  function loadLiveFilter(key, cb) {
+    if (liveCache[key]) { return cb(liveCache[key]); }
+    if (liveLoading[key]) { return; }
+    liveLoading[key] = true;
+    var columnId = key === 'all' ? null : key.slice(5);
+    window.Magis.liveChannels(columnId, 1, function (err, data) {
+      liveLoading[key] = false;
+      if (err) { if (key === tvFilter) { $('tv-channels').innerHTML = ''; $('tv-channels').appendChild(el('div', 'empty', 'No se pudieron cargar los canales: ' + (err.message || err))); } return; }
+      liveCache[key] = (data.channels || []).map(portalItem);
+      cb(liveCache[key]);
     });
   }
 
-  /* ---------- TV en vivo ---------- */
+  function initLive() {
+    if (liveInited) { return; }
+    liveInited = true;
+    window.Magis.liveCategories(function (err, cats) {
+      if (!err && cats) { liveCats = cats; renderFilters(); }
+    });
+    loadLiveFilter('all', function () { if (tvFilter === 'all') { renderChannels(); } });
+  }
+
   function filterPill(label, value) {
     var pill = el('button', 'pill focusable', label);
     pill.setAttribute('data-filter', value);
@@ -146,6 +123,7 @@
     $('tv-filters').innerHTML = '';
     $('tv-filters').appendChild(filterPill('Todos', 'all'));
     $('tv-filters').appendChild(filterPill('\u2605 Favoritos', 'fav'));
+    liveCats.forEach(function (c) { if (String(c.id) !== '76182') { $('tv-filters').appendChild(filterPill(c.name, 'live:' + c.id)); } });
     groupNames.forEach(function (name) { $('tv-filters').appendChild(filterPill(name, name)); });
   }
 
@@ -187,16 +165,25 @@
   }
 
   function renderChannels() {
-    if (tvFilter === 'all') { tvChannels = items.slice(); }
-    else if (tvFilter === 'fav') { tvChannels = items.filter(function (it) { return window.Sources.isFavorite(it.url); }); }
+    if (tvFilter === 'all') { tvChannels = (liveCache.all || []).slice(); }
+    else if (tvFilter === 'fav') {
+      var pool = (liveCache.all || []).concat(items);
+      tvChannels = pool.filter(function (it) { return window.Sources.isFavorite(it.url); });
+    } else if (tvFilter.indexOf('live:') === 0) { tvChannels = (liveCache[tvFilter] || []).slice(); }
     else { tvChannels = (groups[tvFilter] || []).slice(); }
     tvRendered = 0;
     $('tv-channels').innerHTML = '';
     $('tv-channels').scrollTop = 0;
+    // Los canales del portal se piden al vuelo la primera vez.
+    if ((tvFilter === 'all' || tvFilter.indexOf('live:') === 0) && !liveCache[tvFilter]) {
+      $('tv-channels').appendChild(el('div', 'empty', 'Cargando canales\u2026'));
+      loadLiveFilter(tvFilter, function () { if (tvFilter === 'all' || tvFilter.indexOf('live:') === 0) { renderChannels(); } });
+      return;
+    }
     if (!tvChannels.length) {
       var msg = tvFilter === 'fav'
         ? 'A\u00fan no hay favoritos. Marca un canal con la estrella.'
-        : 'No hay canales. Agrega una lista en Listas M3U.';
+        : 'No hay canales en esta categor\u00eda.';
       $('tv-channels').appendChild(el('div', 'empty', msg));
       return;
     }
@@ -227,21 +214,43 @@
   /* ---------- Reproducci\u00f3n ---------- */
   function currentOpts() {
     var it = queue[playing];
-    return it ? { headers: it.headers, mime: it.mime } : {};
+    return it ? { headers: it.headers, mime: it.mime, live: it.live, stream: it.stream } : {};
+  }
+
+  function playUrlOf(it) { return it.playUrl || it.url; }
+
+  // Un canal del portal se resuelve (firma + CDN) justo antes de reproducir.
+  function resolveAndPlayLive(list, index) {
+    var it = list[index];
+    returnFocus = document.activeElement;
+    if (!fullscreen) { setPreviewUi(true, 'Conectando\u2026'); }
+    window.Magis.resolveLive(it.channelCode, function (err, stream) {
+      if (err) {
+        if (!fullscreen) { setPreviewUi(false, 'No se pudo abrir el canal: ' + (err.message || err)); }
+        else { $('player-message').textContent = 'No se pudo abrir el canal: ' + (err.message || err); }
+        return;
+      }
+      it.stream = stream;
+      it.live = true;
+      it.playUrl = 'http://' + stream.cdns[0].host + '/live/' + stream.playCode + '.m3u8';
+      playFrom(list, index, 'tv');
+    });
   }
 
   function playFrom(list, index, context) {
     if (index < 0 || index >= list.length) { return; }
+    var it = list[index];
+    if (it.portal && !it.stream) { queue = list; return resolveAndPlayLive(list, index); }
     queue = list;
     playing = index;
     playContext = context;
-    currentUrl = list[index].url;
+    currentUrl = it.url;
     if (context === 'tv' && !fullscreen) {
       var r = previewRect();
       window.Player.setRect(r.x, r.y, r.w, r.h);
       setPreviewUi(true, 'Cargando\u2026');
       markNowPlaying();
-      window.Player.open(currentUrl, currentOpts());
+      window.Player.open(playUrlOf(it), currentOpts());
       return;
     }
     enterFullscreen(true);
@@ -249,6 +258,7 @@
 
   function enterFullscreen(reopen) {
     fullscreen = true;
+    window.Posters.pause(true);
     $('app').classList.add('hidden');
     $('player').classList.remove('hidden');
     if (document.activeElement) { document.activeElement.blur(); }
@@ -258,12 +268,13 @@
     $('osd-time').textContent = '';
     $('osd-progress').style.width = '0';
     $('player-message').textContent = '';
-    if (reopen) { window.Player.open(currentUrl, currentOpts()); }
+    if (reopen) { window.Player.open(playUrlOf(queue[playing]), currentOpts()); }
     showOsd();
   }
 
   function exitFullscreen() {
     fullscreen = false;
+    window.Posters.pause(false);
     clearTimeout(osdTimer);
     $('player').classList.add('hidden');
     $('app').classList.remove('hidden');
@@ -276,7 +287,7 @@
       return;
     }
     stopPlayback();
-    window.Navigation.focus(returnFocus || tabButton('home'));
+    window.Navigation.focus(returnFocus || tabButton('tv'));
   }
 
   function stopPlayback() {
@@ -292,6 +303,7 @@
   function stopAll() {
     if (fullscreen) {
       fullscreen = false;
+      window.Posters.pause(false);
       $('player').classList.add('hidden');
       $('app').classList.remove('hidden');
     }
@@ -302,12 +314,17 @@
   function step(delta) {
     var next = playing + delta;
     if (next < 0 || next >= queue.length) { return; }
+    if (queue[next].portal && !queue[next].stream) {
+      $('osd-title').textContent = queue[next].title;
+      $('player-message').textContent = 'Conectando\u2026';
+      return resolveAndPlayLive(queue, next);
+    }
     playing = next;
     currentUrl = queue[next].url;
     $('osd-title').textContent = queue[next].title;
     $('osd-time').textContent = '';
     $('osd-progress').style.width = '0';
-    window.Player.open(currentUrl, currentOpts());
+    window.Player.open(playUrlOf(queue[next]), currentOpts());
     if (playContext === 'tv') { markNowPlaying(); }
   }
 
@@ -373,93 +390,9 @@
         groups[it.group].push(it);
       });
       if (tvFilter !== 'all' && tvFilter !== 'fav' && !groups[tvFilter]) { tvFilter = 'all'; }
-      renderHome();
       renderFilters();
       renderChannels();
       done(errors);
-    });
-  }
-
-  /* ---------- Listas / Addons ---------- */
-  function renderPresets() {
-    var container = $('recommended-lists');
-    if (!container) { return; }
-    container.innerHTML = '';
-    window.Sources.PRESETS.forEach(function (preset) {
-      var installed = window.Sources.isInstalled(preset.url);
-      var card = el('button', 'preset-card focusable' + (installed ? ' installed' : ''));
-      card.appendChild(el('span', 'preset-flag', preset.flag));
-      card.appendChild(el('span', 'preset-name', preset.name));
-      card.appendChild(el('span', 'preset-status', installed ? 'Instalada' : '+ Agregar'));
-      if (!installed) {
-        card.onclick = function () {
-          card.classList.add('loading');
-          var statusEl = card.querySelector('.preset-status');
-          statusEl.textContent = 'Descargando\u2026';
-          window.Sources.add(preset.name, preset.url, '', function (err, channels) {
-            card.classList.remove('loading');
-            if (err) {
-              statusEl.textContent = 'Error';
-              $('list-status').textContent = err;
-              setTimeout(function () { statusEl.textContent = '+ Agregar'; }, 3000);
-            } else {
-              card.classList.add('installed');
-              statusEl.textContent = 'Instalada';
-              card.onclick = null;
-              renderInstalledAddons();
-              reload(function () {
-                $('list-status').textContent = preset.name + ': ' + channels.length + ' canales agregados.';
-              });
-            }
-          });
-        };
-      }
-      container.appendChild(card);
-    });
-  }
-
-  function renderInstalledAddons() {
-    var container = $('list-items');
-    if (!container) { return; }
-    container.innerHTML = '';
-    var addons = window.Sources.addons();
-    if (!addons.length) {
-      container.appendChild(el('div', 'empty-addons', 'No hay listas instaladas.'));
-      return;
-    }
-    addons.forEach(function (addon) {
-      var card = el('div', 'addon-card');
-      var info = el('div', 'addon-card-info');
-      info.appendChild(el('div', 'addon-card-name', addon.name));
-      info.appendChild(el('div', 'addon-card-url', addon.url));
-      card.appendChild(info);
-      var remove = el('button', 'addon-card-remove focusable', 'Quitar');
-      remove.onclick = function () {
-        window.Sources.remove(addon.url);
-        renderInstalledAddons();
-        renderPresets();
-        window.Navigation.focus($('btn-add'));
-        reload(function () { $('list-status').textContent = 'Lista eliminada.'; });
-      };
-      card.appendChild(remove);
-      container.appendChild(card);
-    });
-  }
-
-  function renderLists() {
-    renderPresets();
-    renderInstalledAddons();
-  }
-
-  function addList() {
-    var url = $('list-url').value.trim();
-    if (!url) { return; }
-    $('list-status').textContent = 'Descargando lista\u2026';
-    window.Sources.add('Lista personalizada', url, '', function (err, channels) {
-      if (err) { $('list-status').textContent = err; return; }
-      $('list-url').value = '';
-      renderLists();
-      reload(function () { $('list-status').textContent = 'Lista agregada: ' + channels.length + ' canales.'; });
     });
   }
 
@@ -513,16 +446,7 @@
   function posterCard(item) {
     var card = el('button', 'poster-card focusable');
     var imgWrap = el('div', 'poster-img-wrap');
-    var letter = el('div', 'poster-letter', (item.title || '?').charAt(0).toUpperCase());
-    imgWrap.appendChild(letter);
-    if (item.poster || item.backdrop || item.icon) {
-      var img = el('img', 'poster-img');
-      img.alt = '';
-      img.loading = 'lazy';
-      img.onerror = function () { img.style.display = 'none'; };
-      img.src = item.poster || item.backdrop || item.icon;
-      imgWrap.appendChild(img);
-    }
+    if (window.Posters.urlOf(item)) { imgWrap.appendChild(window.Posters.create(item)); }
     card.appendChild(imgWrap);
     var info = el('div', 'poster-info');
     info.appendChild(el('div', 'poster-title', item.title));
@@ -532,27 +456,68 @@
     return card;
   }
 
+  function savedCatalog(root) {
+    try {
+      var s = JSON.parse(localStorage.getItem(CATALOG_KEY + root));
+      return s && Date.now() - s.at < CATALOG_MAX_AGE ? s : null;
+    } catch (e) { return null; }
+  }
+
+  function saveCatalog(root, data) {
+    try { localStorage.setItem(CATALOG_KEY + root, JSON.stringify({ at: Date.now(), data: data })); } catch (e) { /* sin espacio */ }
+  }
+
   function loadCatalog(root) {
-    if (catalogLoading) return;
-    if (catalogCache[root]) { renderCatalogRows(catalogCache[root]); return; }
-    catalogLoading = true;
-    $('catalog-status').textContent = 'Conectando al portal Magis\u2026';
-    $('catalog-rows').innerHTML = '';
-    $('catalog-search-results').classList.add('hidden');
+    if (catalogCache[root]) { $('catalog-status').textContent = ''; renderCatalogRows(catalogCache[root]); return; }
+    // El guardado se muestra al instante y se renueva por detrás para la próxima vez.
+    var saved = savedCatalog(root);
+    if (saved) {
+      $('catalog-status').textContent = '';
+      renderCatalogRows(saved.data);
+      if (Date.now() - saved.at < CATALOG_FRESH) { catalogCache[root] = saved.data; return; }
+    } else {
+      $('catalog-status').textContent = 'Cargando cat\u00e1logo\u2026';
+      $('catalog-rows').innerHTML = '';
+      $('catalog-search-results').classList.add('hidden');
+    }
+    if (catalogLoading[root]) return;
+    catalogLoading[root] = true;
     window.Magis.home(root, 1, function (err, data) {
-      catalogLoading = false;
+      catalogLoading[root] = false;
+      if (!err && data.items.length) { catalogCache[root] = data; saveCatalog(root, data); }
+      if (saved || root !== catalogRoot) { return; }
       if (err) {
         $('catalog-status').textContent = 'Error: ' + (err.message || err);
         console.error('[catalog]', err);
         return;
       }
       $('catalog-status').textContent = '';
-      catalogCache[root] = data;
       renderCatalogRows(data);
     });
   }
 
+  // Los pósters que caben en la primera pantalla: siete de cada una de las dos primeras filas.
+  function firstVisible(data) {
+    var count = {};
+    return ((data && data.items) || []).filter(function (item) {
+      count[item.row] = (count[item.row] || 0) + 1;
+      return count[item.row] <= 7 && Object.keys(count).length <= 2;
+    });
+  }
+
+  function posterGrid(list) {
+    var grid = el('div', 'catalog-poster-grid');
+    list.forEach(function (item) {
+      var card = posterCard(item);
+      grid.appendChild(card);
+      window.Posters.watch(card);
+    });
+    return grid;
+  }
+
   function renderCatalogRows(data) {
+    window.Posters.reset();
+    if (tab !== 'catalog') { window.Posters.preload(firstVisible(data)); }
     $('catalog-rows').innerHTML = '';
     $('catalog-search-results').classList.add('hidden');
     if (!data || !data.items || !data.items.length) {
@@ -567,9 +532,7 @@
       byRow[row].push(item);
     });
     if (rowOrder.length <= 1) {
-      var allRow = el('div', 'catalog-poster-grid');
-      data.items.forEach(function (item) { allRow.appendChild(posterCard(item)); });
-      $('catalog-rows').appendChild(allRow);
+      $('catalog-rows').appendChild(posterGrid(data.items));
       return;
     }
     rowOrder.forEach(function (name) {
@@ -580,6 +543,7 @@
       var row = el('div', 'row-items scroll-x catalog-poster-row');
       items.forEach(function (item) { row.appendChild(posterCard(item)); });
       $('catalog-rows').appendChild(row);
+      window.Posters.watch(row);
     });
   }
 
@@ -596,9 +560,8 @@
       $('catalog-search-results').classList.remove('hidden');
       $('catalog-search-results').innerHTML = '';
       $('catalog-search-results').appendChild(el('h3', 'shelf-title', 'Resultados: ' + q));
-      var grid = el('div', 'catalog-poster-grid');
-      data.items.forEach(function (item) { grid.appendChild(posterCard(item)); });
-      $('catalog-search-results').appendChild(grid);
+      window.Posters.reset();
+      $('catalog-search-results').appendChild(posterGrid(data.items));
     });
   }
 
@@ -617,10 +580,11 @@
     $('detail-synopsis').textContent = item.synopsis || 'Sin sinopsis disponible.';
     var poster = $('detail-poster');
     poster.onerror = function () { poster.style.display = 'none'; };
-    poster.src = item.poster || item.backdrop || item.icon || '';
-    poster.style.display = (item.poster || item.backdrop || item.icon) ? '' : 'none';
+    var art = window.Posters.urlOf(item);
+    poster.src = art;
+    poster.style.display = art ? '' : 'none';
     var bd = $('detail-backdrop');
-    bd.style.backgroundImage = (item.backdrop || item.poster) ? 'url(' + (item.backdrop || item.poster) + ')' : 'none';
+    bd.style.backgroundImage = art ? 'url(' + art + ')' : 'none';
     $('detail-episodes').classList.add('hidden');
     $('detail-episodes').innerHTML = '';
     window.Navigation.focus($('detail-play'));
@@ -681,7 +645,10 @@
 
   var catalogInited = false;
   function initCatalog() {
-    if (catalogInited) return;
+    if (catalogInited) {
+      if (!catalogCache[catalogRoot] && !$('catalog-rows').firstChild) { loadCatalog(catalogRoot); }
+      return;
+    }
     catalogInited = true;
     renderCatalogTabs();
     $('catalog-search-btn').onclick = catalogSearch;
@@ -718,9 +685,9 @@
       if (window.Movie.active()) { window.Movie.key(key); } else { playerKey(key); }
       return;
     }
-    var typing = document.activeElement === $('list-url') || document.activeElement === $('catalog-search');
+    var typing = document.activeElement === $('catalog-search');
     if (typing && (key === 'imeDone' || key === 'imeCancel')) {
-      window.Navigation.focus(document.activeElement === $('catalog-search') ? $('catalog-search-btn') : $('btn-add'));
+      window.Navigation.focus($('catalog-search-btn'));
       return;
     }
     if (typing && (key === 'left' || key === 'right')) { return; }
@@ -748,17 +715,9 @@
   }
 
   $('tv-preview').onclick = function () { if (currentUrl) { enterFullscreen(false); } };
-  $('btn-add').onclick = addList;
 
   /* ---------- Ajustes ---------- */
   if ($('setting-fontsize')) { $('setting-fontsize').onclick = cycleFontSize; }
-  if ($('setting-clear-lists')) {
-    $('setting-clear-lists').onclick = function () {
-      window.Sources.clearLists();
-      renderLists();
-      reload(function () {});
-    };
-  }
   if ($('setting-clear-favs')) {
     $('setting-clear-favs').onclick = function () {
       window.Sources.clearFavs();
@@ -771,13 +730,8 @@
   applyFontSize(currentFontSize());
   updateClock();
   setInterval(updateClock, 30000);
-  renderLists();
-  reload(function (errors) {
-    if (errors.length) {
-      setTab('lists');
-      $('list-status').textContent = 'No cargaron: ' + errors.join(' | ');
-    } else {
-      setTab(window.Sources.lists().length ? 'tv' : 'home');
-    }
+  reload(function () {
+    setTab('tv');
+    setTimeout(initCatalog, 1500);
   });
 }());
