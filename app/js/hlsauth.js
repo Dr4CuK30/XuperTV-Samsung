@@ -11,12 +11,11 @@
   // base === null → TV (directo); '' o 'http://…' → por el proxy (dev / LAN).
   function proxyBase() {
     try {
-      var h = (location && location.hostname) || '';
-      if (h === 'localhost' || h === '127.0.0.1' || h === '[::1]') return '';
+      if (window.tizen || (window.webapis && window.webapis.avplay)) { return null; }
       var custom = localStorage.getItem('faro.magis.proxy');
-      if (custom && /^https?:\/\//.test(custom)) return custom.replace(/\/+$/, '');
-    } catch (e) {}
-    return null;
+      if (custom && /^https?:\/\//.test(custom)) { return custom.replace(/\/+$/, ''); }
+      return location.protocol === 'file:' ? 'http://localhost:8123' : '';
+    } catch (e) { return null; }
   }
 
   // stream: { cdns:[{host,authBase}], license } (de Magis.resolveLive)

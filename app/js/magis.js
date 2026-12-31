@@ -115,12 +115,14 @@
   //     (apunta a un server Node.js corriendo dev-server.js en la LAN).
   function proxyBase() {
     try {
-      var h = (location && location.hostname) || '';
-      if (h === 'localhost' || h === '127.0.0.1' || h === '[::1]') return '';
+      // En el TV (Tizen) se habla directo con el portal: <access origin="*"> lo permite.
+      if (window.tizen || (window.webapis && window.webapis.avplay)) { return null; }
+      // En navegador (PC) todo pasa por el proxy del dev-server.
       var custom = localStorage.getItem('faro.magis.proxy');
-      if (custom && /^https?:\/\//.test(custom)) return custom.replace(/\/+$/, '');
-    } catch (e) {}
-    return null; // modo directo (fallará en browser por User-Agent)
+      if (custom && /^https?:\/\//.test(custom)) { return custom.replace(/\/+$/, ''); }
+      // Abierto como archivo (file://) no admite rutas relativas: usa el dev-server por defecto.
+      return location.protocol === 'file:' ? 'http://localhost:8123' : '';
+    } catch (e) { return null; }
   }
 
   function postPortal(action, body, cb) {
