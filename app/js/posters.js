@@ -74,8 +74,9 @@
   }
 
   // Cada bloque (una fila, o una tarjeta en las cuadrículas) carga sus imágenes al acercarse.
+  // Raíz = viewport: sirve igual para el catálogo y para la búsqueda (contenedores distintos).
   function watch(block) {
-    if (!observer) { observer = new IntersectionObserver(near, { root: document.getElementById('catalog-content'), rootMargin: '500px 0px' }); }
+    if (!observer) { observer = new IntersectionObserver(near, { rootMargin: '600px 0px' }); }
     observer.observe(block);
   }
 
