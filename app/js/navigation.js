@@ -1,4 +1,7 @@
-/* Navegación espacial: mueve el foco al elemento más cercano en la dirección pulsada. */
+/* Navegación espacial: mueve el foco al elemento más cercano en la dirección pulsada.
+   Pensada para control remoto: prefiere el vecino que se solapa en el eje transversal
+   (p. ej. ◀ desde un canal va a lo que está justo a su izquierda, no en diagonal), y
+   nunca salta de lado a la barra superior (esa solo se alcanza con ▲ y se vuelve con ▼). */
 (function () {
   'use strict';
 
@@ -6,6 +9,15 @@
     var node = element;
     while (node && node !== document.body) {
       if (node.classList && node.classList.contains(className)) { return node; }
+      node = node.parentNode;
+    }
+    return null;
+  }
+
+  function closestById(element, id) {
+    var node = element;
+    while (node && node !== document.body) {
+      if (node.id === id) { return node; }
       node = node.parentNode;
     }
     return null;
@@ -41,38 +53,54 @@
     var candidates = Array.prototype.slice.call(container.querySelectorAll('.focusable'));
     candidates = candidates.filter(function (c) { return c.offsetParent !== null; });
     if (candidates.indexOf(current) === -1) { return focus(candidates[0]); }
+
     var from = current.getBoundingClientRect();
     var horizontal = direction === 'left' || direction === 'right';
     var sign = direction === 'right' || direction === 'down' ? 1 : -1;
-    var currentRow = closest(current, 'row-items');
-    var currentColumn = closest(current, 'nav-column');
+    var curRow = closest(current, 'row-items');
+    var curColumn = closest(current, 'nav-column');
+    var curInTopbar = !!closestById(current, 'topbar');
 
-    // sameColumn = true: ▲ ▼ se quedan dentro de la columna (p. ej. lista de canales).
-    function pick(sameColumn) {
-      var best = null;
-      var bestScore = Infinity;
-      candidates.forEach(function (candidate) {
-        if (candidate === current) { return; }
-        // Dentro de una fila horizontal, ◀ ▶ no saltan a otra fila.
-        if (horizontal && currentRow && closest(candidate, 'row-items') !== currentRow) { return; }
-        if (!horizontal && sameColumn && closest(candidate, 'nav-column') !== currentColumn) { return; }
+    var cx = from.left + from.width / 2, cy = from.top + from.height / 2;
+
+    // Busca el mejor candidato. opts: aligned (solo los que se solapan en el eje
+    // transversal), free (ignora el límite de fila/columna para poder salir).
+    function pick(opts) {
+      var best = null, bestScore = Infinity;
+      for (var i = 0; i < candidates.length; i++) {
+        var candidate = candidates[i];
+        if (candidate === current) { continue; }
+        // Moverse de lado nunca entra a la barra superior (solo se llega con ▲).
+        if (horizontal && !curInTopbar && closestById(candidate, 'topbar')) { continue; }
+        // En horizontal, ◀ ▶ no salen de la fila; en vertical, ▲ ▼ no salen de la
+        // columna. opts.free levanta ese límite (para alcanzar el borde/otra zona).
+        if (!opts.free) {
+          if (horizontal && curRow && closest(candidate, 'row-items') !== curRow) { continue; }
+          if (!horizontal && curColumn && closest(candidate, 'nav-column') !== curColumn) { continue; }
+        }
         var to = candidate.getBoundingClientRect();
-        var dx = (to.left + to.width / 2) - (from.left + from.width / 2);
-        var dy = (to.top + to.height / 2) - (from.top + from.height / 2);
-        var main = (horizontal ? dx : dy) * sign;
-        var cross = Math.abs(horizontal ? dy : dx);
-        if (main < 5) { return; }
-        // En horizontal dentro del mismo contenedor, no cambiar de fila.
-        if (horizontal && candidate.parentNode === current.parentNode && cross > from.height / 2) { return; }
-        var score = main + cross * 2;
+        var tcx = to.left + to.width / 2, tcy = to.top + to.height / 2;
+        var main = (horizontal ? tcx - cx : tcy - cy) * sign;
+        if (main < 5) { continue; } // debe estar en la dirección pulsada
+        var overlap = horizontal
+          ? (to.bottom > from.top + 4 && to.top < from.bottom - 4)
+          : (to.right > from.left + 4 && to.left < from.right - 4);
+        if (opts.aligned && !overlap) { continue; }
+        var cross = Math.abs(horizontal ? tcy - cy : tcx - cx);
+        // Alineados: casi solo cuenta la distancia principal. En diagonal: el
+        // desalineamiento pesa mucho, para no elegir algo lejano en diagonal.
+        var score = main + cross * (opts.aligned ? 0.3 : 4);
         if (score < bestScore) { bestScore = score; best = candidate; }
-      });
+      }
       return best;
     }
 
-    var best = pick(true);
-    // Si no hay nada dentro de la columna (borde de la lista), ▲ ▼ pueden salir (a la barra superior, etc.).
-    if (!best && !horizontal && currentColumn) { best = pick(false); }
+    // Orden de preferencia: 1) vecino alineado dentro del límite, 2) diagonal dentro
+    // del límite, 3) alineado saliendo del límite, 4) diagonal saliendo del límite.
+    var best = pick({ aligned: true }) ||
+      pick({}) ||
+      pick({ aligned: true, free: true }) ||
+      pick({ free: true });
     return focus(best);
   }
 

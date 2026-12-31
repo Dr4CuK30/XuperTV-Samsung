@@ -15,10 +15,44 @@
     { name: 'Espa\u00f1ol (todos)', url: 'https://iptv-org.github.io/iptv/languages/spa.m3u', flag: '\uD83C\uDF0E' }
   ];
 
-  function savedFavs() {
-    try { var v = JSON.parse(localStorage.getItem(FAV_KEY)); return Array.isArray(v) ? v : []; }
-    catch (e) { return []; }
+  // Favoritos: lista de snapshots { favKey, favType, ... } que persiste en
+  // localStorage. Guarda lo justo para pintar la tarjeta y volver a abrir/reproducir
+  // (un canal o un programa), sin depender de que el catálogo esté cargado.
+  function favKey(item) {
+    if (!item) { return ''; }
+    if (item.favKey) { return item.favKey; }
+    if (item.url) { return item.url; }             // canal
+    if (item.id) { return 'vod:' + item.id; }      // película / serie
+    return '';
   }
+
+  function favSnapshot(item) {
+    var key = favKey(item);
+    if (item.url || item.portal || item.channelCode) {
+      return { favKey: key, favType: 'channel', title: item.title || key, logo: item.logo || '',
+        url: item.url, channelCode: item.channelCode, portal: true };
+    }
+    return { favKey: key, favType: 'program', id: item.id, title: item.title || '',
+      poster: item.poster || '', backdrop: item.backdrop || '', icon: item.icon || '',
+      kind: item.kind || '', type: item.type || '', year: item.year || '',
+      score: item.score || '', duration: item.duration || '', genres: item.genres || [],
+      synopsis: item.synopsis || '' };
+  }
+
+  function savedFavs() {
+    try {
+      var v = JSON.parse(localStorage.getItem(FAV_KEY));
+      if (!Array.isArray(v)) { return []; }
+      // Migración: el formato antiguo era una lista de URLs de canal (strings).
+      if (v.length && typeof v[0] === 'string') {
+        v = v.map(function (url) { return { favKey: url, favType: 'channel', title: url, logo: '', url: url, portal: true }; });
+        localStorage.setItem(FAV_KEY, JSON.stringify(v));
+      }
+      return v.filter(function (f) { return f && f.favKey; });
+    } catch (e) { return []; }
+  }
+
+  function saveFavs(list) { localStorage.setItem(FAV_KEY, JSON.stringify(list)); }
 
   function savedAddons() {
     try {
@@ -98,13 +132,21 @@
     },
     remove: function (url) { saveAddons(savedAddons().filter(function (a) { return a.url !== url; })); },
     isInstalled: function (url) { return savedAddons().some(function (a) { return a.url === url; }); },
-    isFavorite: function (url) { return savedFavs().indexOf(url) !== -1; },
-    toggleFavorite: function (url) {
+    // Favoritos (canales y programas), por objeto.
+    favKey: favKey,
+    favs: savedFavs,
+    isFav: function (item) {
+      var key = favKey(item);
+      return savedFavs().some(function (f) { return f.favKey === key; });
+    },
+    toggleFav: function (item) {
+      var key = favKey(item); if (!key) { return false; }
       var favs = savedFavs();
-      var at = favs.indexOf(url);
-      if (at === -1) { favs.push(url); } else { favs.splice(at, 1); }
-      localStorage.setItem(FAV_KEY, JSON.stringify(favs));
-      return at === -1;
+      var idx = -1;
+      for (var i = 0; i < favs.length; i++) { if (favs[i].favKey === key) { idx = i; break; } }
+      if (idx === -1) { favs.push(favSnapshot(item)); } else { favs.splice(idx, 1); }
+      saveFavs(favs);
+      return idx === -1;
     },
     clearLists: function () { localStorage.removeItem(STORAGE_KEY); },
     clearFavs: function () { localStorage.removeItem(FAV_KEY); }

@@ -165,10 +165,11 @@
     main.appendChild(el('span', 'ch-name', item.title));
     main.onclick = function () { returnFocus = main; playFrom(tvChannels, index, 'tv'); };
     main.onfocus = function () { if (index >= tvRendered - 10) { renderMoreChannels(); } };
-    var fav = el('button', 'ch-fav focusable', window.Sources.isFavorite(item.url) ? '\u2605' : '\u2606');
-    if (window.Sources.isFavorite(item.url)) { fav.classList.add('on'); }
+    var fav = el('button', 'ch-fav focusable', window.Sources.isFav(item) ? '\u2605' : '\u2606');
+    if (window.Sources.isFav(item)) { fav.classList.add('on'); }
+    fav.setAttribute('aria-label', 'Favorito');
     fav.onclick = function () {
-      var on = window.Sources.toggleFavorite(item.url);
+      var on = window.Sources.toggleFav(item);
       fav.textContent = on ? '\u2605' : '\u2606';
       fav.classList.toggle('on', on);
       if (tvFilter === 'fav' && !on) { renderChannels(); window.Navigation.focus($('tv-channels').querySelector('.ch-main') || $('tv-preview')); }
@@ -189,8 +190,8 @@
   function renderChannels() {
     if (tvFilter === 'all') { tvChannels = (liveCache.all || []).slice(); }
     else if (tvFilter === 'fav') {
-      var pool = (liveCache.all || []).concat(items);
-      tvChannels = pool.filter(function (it) { return window.Sources.isFavorite(it.url); });
+      // Canales favoritos guardados (sirven aunque no estén en el pool cargado).
+      tvChannels = window.Sources.favs().filter(function (f) { return f.favType === 'channel'; });
     } else if (tvFilter.indexOf('live:') === 0) { tvChannels = (liveCache[tvFilter] || []).slice(); }
     else { tvChannels = (groups[tvFilter] || []).slice(); }
     tvRendered = 0;
@@ -423,25 +424,31 @@
     var grid = $('favs-grid');
     if (!grid) { return; }
     grid.innerHTML = '';
-    var favItems = items.filter(function (it) { return window.Sources.isFavorite(it.url); });
-    if (!favItems.length) {
-      grid.appendChild(el('div', 'empty', 'A\u00fan no hay favoritos. Marca un canal con la estrella en TV en vivo.'));
+    var favs = window.Sources.favs();
+    if (!favs.length) {
+      grid.appendChild(el('div', 'empty', 'A\u00fan no hay favoritos. Marca canales con la estrella en TV, o pel\u00edculas y series con \u2606 Favorito en su ficha.'));
       return;
     }
-    favItems.forEach(function (it, i) {
+    var channels = favs.filter(function (f) { return f.favType === 'channel'; });
+    favs.forEach(function (f) {
       var card = el('button', 'fav-card focusable');
-      var logo = el('div', 'fav-logo', it.logo ? '' : it.title.charAt(0).toUpperCase());
-      if (it.logo) {
-        var img = el('img');
-        img.alt = '';
-        img.onerror = function () { if (img.parentNode) { logo.removeChild(img); logo.textContent = it.title.charAt(0).toUpperCase(); } };
-        img.src = it.logo;
-        logo.appendChild(img);
+      if (f.favType === 'program') {
+        var art = window.Posters.urlOf(f);
+        var pl = el('div', 'fav-logo', art ? '' : (f.title || '?').charAt(0).toUpperCase());
+        if (art) { var pi = el('img'); pi.alt = ''; pi.onerror = function () { if (pi.parentNode) { pl.removeChild(pi); pl.textContent = (f.title || '?').charAt(0).toUpperCase(); } }; pi.src = art; pl.appendChild(pi); }
+        card.appendChild(pl);
+        card.appendChild(el('div', 'fav-name', f.title));
+        card.appendChild(el('div', 'fav-group', f.kind === 'serie' ? 'Serie' : 'Pel\u00edcula'));
+        card.onclick = function () { returnFocus = card; showDetail(f); };
+      } else {
+        var logo = el('div', 'fav-logo', f.logo ? '' : (f.title || '?').charAt(0).toUpperCase());
+        if (f.logo) { var img = el('img'); img.alt = ''; img.onerror = function () { if (img.parentNode) { logo.removeChild(img); logo.textContent = (f.title || '?').charAt(0).toUpperCase(); } }; img.src = f.logo; logo.appendChild(img); }
+        card.appendChild(logo);
+        card.appendChild(el('div', 'fav-name', f.title));
+        card.appendChild(el('div', 'fav-group', 'Canal'));
+        var idx = channels.indexOf(f);
+        card.onclick = function () { returnFocus = card; playFrom(channels, idx, 'favs'); };
       }
-      card.appendChild(logo);
-      card.appendChild(el('div', 'fav-name', it.title));
-      card.appendChild(el('div', 'fav-group', it.group));
-      card.onclick = function () { returnFocus = card; playFrom(favItems, i, 'favs'); };
       grid.appendChild(card);
     });
   }
@@ -594,6 +601,7 @@
     seasonLoading = {};
     currentSeasonId = null;
     setDetailLoading(true);
+    updateDetailFav();
     window.Navigation.focus($('detail-play'));
 
     window.Magis.detail(item.id, function (err, data) {
@@ -629,6 +637,14 @@
       var cbs = seasonLoading[seasonId] || []; delete seasonLoading[seasonId];
       for (var i = 0; i < cbs.length; i++) { cbs[i](eps, err); }
     }, { type: '0' });
+  }
+
+  // Refleja en el botón de la ficha si el programa está en favoritos.
+  function updateDetailFav() {
+    var btn = $('detail-fav'); if (!btn) { return; }
+    var on = detailItem && window.Sources.isFav(detailItem);
+    btn.textContent = (on ? '\u2605' : '\u2606') + ' Favorito';
+    btn.classList.toggle('fav-on', !!on);
   }
 
   // Mientras se cargan los datos/episodios, Reproducir queda bloqueado con un indicador.
@@ -746,6 +762,11 @@
       if (!$('detail-series').classList.contains('hidden') && playCurrentSeries()) { return; }
       resolveAndPlay(detailItem.id, '', detailItem.title);
     };
+    $('detail-fav').onclick = function () {
+      if (!detailItem) { return; }
+      window.Sources.toggleFav(detailItem);
+      updateDetailFav();
+    };
     $('detail-close').onclick = hideDetail;
     loadCatalog(catalogRoot);
   }
@@ -784,7 +805,9 @@
       else if (tab !== 'tv') { setTab('tv'); } else { window.Platform.exit(); }
     } else if (key === 'left' || key === 'right' || key === 'up' || key === 'down') {
       e.preventDefault();
-      window.Navigation.move($('app'), key);
+      // Con la ficha abierta, la navegación se queda dentro de ella.
+      var scope = $('detail-overlay').classList.contains('hidden') ? $('app') : $('detail-overlay');
+      window.Navigation.move(scope, key);
     }
   });
 
