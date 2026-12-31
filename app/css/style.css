@@ -278,6 +278,9 @@ html.text-xlarge .movie-option { font-size: 48px; min-height: 108px; }
 .detail-btn { padding: 14px 36px; font-size: 24px; font-weight: bold; border-radius: 12px; background: #e53e4e; color: #fff; border: 3px solid transparent; }
 .detail-btn:focus { border-color: #fff; outline: none; }
 .detail-btn-secondary { background: #2a2a34; color: #d0d0d8; }
+#detail-play.loading { background: #7a2630; color: #e8c4c8; cursor: default; }
+#detail-play.loading::before { content: ''; display: inline-block; width: 20px; height: 20px; margin-right: 12px; vertical-align: -3px; border: 3px solid rgba(255,255,255,.35); border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 /* Serie: temporadas + episodios */
 #detail-series { margin-top: 10px; }
 #season-tabs { display: flex; flex-wrap: wrap; margin-bottom: 18px; }

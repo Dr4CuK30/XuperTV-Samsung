@@ -28,6 +28,7 @@
   var detailItem = null;
   var detailSeasons = [];
   var episodeCache = {};
+  var detailLoading = false;
 
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -588,11 +589,13 @@
     $('episode-list').innerHTML = '';
     detailSeasons = [];
     episodeCache = {};
-    $('detail-play').textContent = '\u25B6 Reproducir';
+    setDetailLoading(true);
     window.Navigation.focus($('detail-play'));
 
     window.Magis.detail(item.id, function (err, data) {
-      if (err || !data || detailItem !== item) { return; }
+      if (detailItem !== item) { return; }
+      setDetailLoading(false);
+      if (err || !data) { return; }
       if (data.item && data.item.synopsis) { $('detail-synopsis').textContent = data.item.synopsis; }
       var eps = data.episodes || [], segs = data.seasons || [];
       // Es serie solo si hay varios episodios o varias temporadas; una película
@@ -605,6 +608,15 @@
         $('detail-series').classList.remove('hidden');
       }
     });
+  }
+
+  // Mientras se cargan los datos/episodios, Reproducir queda bloqueado con un indicador.
+  function setDetailLoading(on) {
+    detailLoading = on;
+    var play = $('detail-play');
+    play.classList.toggle('loading', on);
+    play.setAttribute('aria-busy', on ? 'true' : 'false');
+    play.textContent = on ? 'Cargando\u2026' : '\u25B6 Reproducir';
   }
 
   // Serie: pestañas de temporada + lista de episodios (clona el navegador del proyecto base).
@@ -707,7 +719,7 @@
     }
     catalogInited = true;
     $('detail-play').onclick = function () {
-      if (!detailItem) return;
+      if (!detailItem || detailLoading) return;
       // Serie: reproduce el primer episodio de la temporada activa. Película: el título.
       if (!$('detail-series').classList.contains('hidden') && playCurrentSeries()) { return; }
       resolveAndPlay(detailItem.id, '', detailItem.title);
