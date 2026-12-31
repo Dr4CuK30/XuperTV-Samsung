@@ -51,6 +51,14 @@ function sendStatic(req, res) {
   });
 }
 
+function fail(res, e) {
+  if (res.destroyed) return;
+  console.log('[proxy] ERR ' + e.message);
+  if (res.headersSent) { res.destroy(); return; }
+  res.writeHead(502, { 'Access-Control-Allow-Origin': '*' });
+  res.end(JSON.stringify({ error: e.message }));
+}
+
 function proxyPortal(req, res) {
   var q = url.parse(req.url, true).query;
   var host = String(q.host || '');
@@ -83,8 +91,8 @@ function proxyPortal(req, res) {
       });
       ur.pipe(res);
     });
-    upstream.on('error', function (e) { res.writeHead(502); res.end(JSON.stringify({ error: e.message })); });
-    upstream.on('timeout', function () { upstream.destroy(); res.writeHead(504); res.end('timeout'); });
+    upstream.on('error', function (e) { fail(res, e); });
+    upstream.on('timeout', function () { upstream.destroy(new Error('timeout')); });
     upstream.write(body);
     upstream.end();
   });
@@ -125,6 +133,9 @@ function pipeStream(req, res, token) {
   var headers = {};
   Object.keys(slot.headers).forEach(function (k) { headers[k] = slot.headers[k]; });
   if (req.headers.range) headers['Range'] = req.headers.range;
+  // ?from=<byte>: sirve la película desde ese punto (saltos en el navegador)
+  var from = parseInt(url.parse(req.url, true).query.from, 10);
+  if (from > 0) headers['Range'] = 'bytes=' + from + '-';
   headers['Host'] = target.hostname;
   var opts = {
     hostname: target.hostname,
@@ -144,8 +155,9 @@ function pipeStream(req, res, token) {
     res.writeHead(ur.statusCode, h);
     ur.pipe(res);
   });
-  upstream.on('error', function (e) { console.log('[stream] ERR', e.message); try { res.writeHead(502); res.end(e.message); } catch (_) {} });
-  upstream.on('timeout', function () { upstream.destroy(); try { res.writeHead(504); res.end('timeout'); } catch (_) {} });
+  upstream.on('error', function (e) { fail(res, e); });
+  upstream.on('timeout', function () { upstream.destroy(new Error('timeout')); });
+  res.on('close', function () { upstream.destroy(); });
   upstream.end();
 }
 

@@ -37,20 +37,7 @@
   var SEEDS_KEY = 'faro.magis.seeds';
   var SESSION_MAX_AGE = 216e5;
 
-  var debugEl = null;
-  var debugLines = [];
-  function dbg(msg) {
-    console.log('[magis] ' + msg);
-    debugLines.push(new Date().toLocaleTimeString() + ' ' + msg);
-    if (debugLines.length > 15) debugLines.shift();
-    if (!debugEl) {
-      debugEl = document.createElement('div');
-      debugEl.id = 'magis-debug';
-      debugEl.style.cssText = 'position:fixed;bottom:0;left:280px;right:0;z-index:9999;background:rgba(0,0,0,0.85);color:#0f0;font:14px monospace;padding:8px;max-height:300px;overflow-y:auto;pointer-events:none;';
-      document.body.appendChild(debugEl);
-    }
-    debugEl.textContent = debugLines.join('\n');
-  }
+  function dbg(msg) { console.log('[magis] ' + msg); }
 
   var session = { sn: '', userId: '', userToken: '', snToken: '', ready: false, usesSeed: false, isShared: false, at: 0 };
   var seedPool = [];
@@ -576,8 +563,6 @@
         }
         if (!tracks.length) return cb(new Error('sin pistas'));
         tracks.sort(function (a, b) { return mediaScore(a) - mediaScore(b); });
-        var best = tracks[0];
-        var license = trim((best.licenseList && best.licenseList[0] && best.licenseList[0].license) || '');
         call('v15/getSlbInfo', {
           hasPay: '0', userIdentity: '1', type: 'merge', appVer: APK_VERSION, lang: 'es',
           encMediaSupported: 1, liveCodeList: ['masnew_live'], appParams: '', reserve1: FIXED_RESERVE1, pipFlag: '0'
@@ -622,13 +607,27 @@
           var vodCdn = cflCert || cflAny || csAny;
           if (!vodCdn) return cb(new Error('sin CDN de vod'));
           var base = vodCdn.base; if (!/^https?:\/\//.test(base)) base = 'http://' + base;
-          var fmt = trim(best.videoFormat).toLowerCase() === 'ts' ? 'ts' : 'mp4';
-          var streamUrl = base.replace(/\/+$/, '') + '/vod/' + trim(best.contentId) + '_media.' + fmt;
-          var headers = { 'Content-Auth': vodCdn.auth, 'Content-License': license, 'User-Agent': UA_CDN, App: APP_ID, 'App-Version': APK_VERSION };
+          function toStream(track) {
+            var fmt = trim(track.videoFormat).toLowerCase() === 'ts' ? 'ts' : 'mp4';
+            var license = trim((track.licenseList && track.licenseList[0] && track.licenseList[0].license) || '');
+            return {
+              url: base.replace(/\/+$/, '') + '/vod/' + trim(track.contentId) + '_media.' + fmt,
+              headers: { 'Content-Auth': vodCdn.auth, 'Content-License': license, 'User-Agent': UA_CDN, App: APP_ID, 'App-Version': APK_VERSION },
+              mime: fmt === 'ts' ? 'video/mp2t' : 'video/mp4',
+              quality: trim(track.quality),
+              audio: trim(track.audioInfo).split(',').map(trim).filter(Boolean)
+            };
+          }
+          var byQuality = {};
+          var qualities = tracks.map(toStream).filter(function (q) {
+            if (byQuality[q.quality]) return false;
+            byQuality[q.quality] = true;
+            return true;
+          });
+          var best = qualities[0];
           cb(null, {
-            url: streamUrl, headers: headers, mime: fmt === 'ts' ? 'video/mp2t' : 'video/mp4',
-            codec: trim(best.encodeFormat).toUpperCase(),
-            quality: trim(best.quality), duration: text(best.duration),
+            url: best.url, headers: best.headers, mime: best.mime, quality: best.quality, audio: best.audio,
+            qualities: qualities.sort(function (a, b) { return (parseInt(b.quality, 10) || 0) - (parseInt(a.quality, 10) || 0); }),
             subtitles: (ep.subtitleList || []).filter(function (s) { return s && s.file && s.file[0]; }).map(function (s) {
               return { lang: trim(s.language), url: trim(s.file[0].url), format: trim(s.file[0].fileType) || 'srt' };
             })

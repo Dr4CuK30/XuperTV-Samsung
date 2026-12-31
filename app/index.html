@@ -194,7 +194,31 @@
 
   <!-- Reproductor a pantalla completa -->
   <div id="player" class="screen hidden">
+    <div id="subtitle"></div>
     <div id="player-message"></div>
+    <div id="movie-controls" class="hidden">
+      <div id="movie-title"></div>
+      <div id="movie-bottom">
+        <button id="movie-bar" class="focusable" aria-label="Avance de la película">
+          <span id="movie-track"><span id="movie-fill"></span></span>
+          <span id="movie-thumb"></span>
+          <span id="movie-bubble" class="hidden"></span>
+        </button>
+        <div id="movie-times"><span id="movie-now"></span><span id="movie-total"></span></div>
+        <div id="movie-buttons" class="row-items">
+          <button id="movie-back" class="movie-btn focusable">◀◀ Atrás</button>
+          <button id="movie-play" class="movie-btn focusable">❚❚ Pausa</button>
+          <button id="movie-forward" class="movie-btn focusable">Adelante ▶▶</button>
+          <button id="movie-restart" class="movie-btn focusable">Desde el inicio</button>
+          <button id="movie-audio" class="movie-btn focusable"></button>
+          <button id="movie-subs" class="movie-btn focusable"></button>
+          <button id="movie-quality" class="movie-btn focusable"></button>
+          <button id="movie-exit" class="movie-btn focusable">Salir</button>
+        </div>
+        <div id="movie-help">◀ ▶ mover la película · OK pausa · ▼ más opciones · Volver: salir</div>
+      </div>
+    </div>
+    <div id="movie-menu" class="hidden"></div>
     <div id="osd">
       <div id="osd-title"></div>
       <div id="osd-bar"><div id="osd-progress"></div></div>
@@ -208,7 +232,10 @@
   <script src="js/m3u.js"></script>
   <script src="js/sources.js"></script>
   <script src="js/navigation.js"></script>
+  <script src="js/tsprobe.js"></script>
+  <script src="js/subtitles.js"></script>
   <script src="js/player.js"></script>
+  <script src="js/movie.js"></script>
   <script src="js/md5.js"></script>
   <script src="js/cryptojs.js"></script>
   <script src="js/crypto-des.js"></script>

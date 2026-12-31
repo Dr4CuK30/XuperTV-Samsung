@@ -187,6 +187,37 @@ html.text-xlarge .settings-item-desc { font-size: 28px; }
 #osd-time { float: right; }
 #osd-help { font-size: 24px; color: #9a9aa2; }
 
+/* ---------- Controles de película ---------- */
+.movie-mode #osd { display: none; }
+#subtitle { position: absolute; left: 160px; right: 160px; bottom: 70px; text-align: center; font-size: 54px; line-height: 1.3; font-weight: bold; white-space: pre-line; text-shadow: 0 0 6px #000, 0 0 6px #000, 0 3px 10px #000; }
+.controls-on #subtitle { bottom: 400px; }
+#movie-controls { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+#movie-title { padding: 44px 80px 90px; font-size: 46px; font-weight: bold; background: linear-gradient(rgba(5,5,7,.9), transparent); }
+#movie-bottom { position: absolute; left: 0; bottom: 0; width: 100%; padding: 110px 80px 40px; background: linear-gradient(transparent, rgba(5,5,7,.95) 35%); }
+#movie-bar { position: relative; display: block; width: 100%; height: 48px; padding: 0; background: transparent; border: 0; }
+#movie-bar:focus { box-shadow: none; }
+#movie-track { position: absolute; left: 0; top: 16px; width: 100%; height: 16px; background: #55555f; border-radius: 8px; overflow: hidden; }
+#movie-fill { display: block; width: 0; height: 100%; background: #e53e4e; }
+#movie-thumb { position: absolute; top: 8px; width: 32px; height: 32px; margin-left: -16px; background: #fff; border-radius: 50%; }
+#movie-bar:focus #movie-track { box-shadow: 0 0 0 4px #fff; }
+#movie-bar:focus #movie-thumb { top: 0; width: 48px; height: 48px; margin-left: -24px; border: 8px solid #e53e4e; }
+#movie-bubble { position: absolute; bottom: 62px; width: 220px; margin-left: -110px; padding: 10px 0; text-align: center; font-size: 44px; font-weight: bold; color: #111; background: #fff; border-radius: 14px; }
+#movie-times { display: flex; justify-content: space-between; margin: 8px 0 22px; font-size: 34px; font-weight: bold; }
+#movie-buttons { display: flex; flex-wrap: nowrap; }
+.movie-btn { flex: 1 1 auto; height: 80px; margin-right: 12px; padding: 0 14px; font-size: 25px; font-weight: bold; white-space: nowrap; color: #fff; background: #26262e; border: 4px solid #4a4a55; border-radius: 14px; }
+.movie-btn:last-child { margin-right: 0; }
+.movie-btn:focus, .movie-option:focus { color: #111; background: #fff; }
+#movie-help { margin-top: 20px; font-size: 26px; color: #c4c4cc; }
+#movie-menu { position: absolute; right: 80px; bottom: 60px; width: 720px; max-height: 960px; overflow-y: auto; padding: 36px; background: #15151b; border: 3px solid #4a4a55; border-radius: 22px; }
+#movie-menu h2 { margin-bottom: 24px; font-size: 44px; }
+#movie-menu p { margin: 8px 0 24px; font-size: 30px; line-height: 1.35; color: #c4c4cc; }
+.movie-option { display: block; width: 100%; min-height: 88px; margin-bottom: 14px; padding: 0 28px; text-align: left; font-size: 36px; font-weight: bold; color: #fff; background: #26262e; border: 4px solid #4a4a55; border-radius: 14px; }
+.movie-option.selected { border-color: #e53e4e; }
+html.text-large #subtitle { font-size: 64px; }
+html.text-xlarge #subtitle { font-size: 76px; }
+html.text-large .movie-option { font-size: 42px; min-height: 98px; }
+html.text-xlarge .movie-option { font-size: 48px; min-height: 108px; }
+
 /* ---------- Scroll ---------- */
 .scroll-y { overflow-y: auto; }
 .scroll-x { overflow-x: auto; }

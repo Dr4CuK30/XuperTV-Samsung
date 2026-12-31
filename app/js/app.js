@@ -253,6 +253,7 @@
     $('player').classList.remove('hidden');
     if (document.activeElement) { document.activeElement.blur(); }
     window.Player.setRect(0, 0, 1920, 1080);
+    if (queue[playing].movie) { window.Movie.start(queue[playing], exitFullscreen); return; }
     $('osd-title').textContent = queue[playing].title;
     $('osd-time').textContent = '';
     $('osd-progress').style.width = '0';
@@ -279,6 +280,7 @@
   }
 
   function stopPlayback() {
+    window.Movie.stop();
     window.Player.close();
     clearTimeout(osdTimer);
     currentUrl = null;
@@ -331,6 +333,7 @@
         else { stopPlayback(); }
         return;
       }
+      if (window.Movie.active()) { window.Movie.onState(state); return; }
       var labels = { loading: 'Cargando\u2026', playing: 'Reproduciendo', paused: 'En pausa' };
       if (fullscreen) {
         $('osd-state').textContent = labels[state];
@@ -350,7 +353,9 @@
       window.Player.close();
       setPreviewUi(false, 'No se pudo reproducir: ' + message);
     },
+    onNotice: function (message) { if (window.Movie.active()) { window.Movie.notice(message); } },
     onTime: function (now, total) {
+      if (window.Movie.active()) { window.Movie.onTime(now, total); return; }
       if (!fullscreen) { return; }
       $('osd-time').textContent = total ? clock(now) + ' / ' + clock(total) : 'En vivo';
       $('osd-progress').style.width = total ? Math.min(100, now / total * 100) + '%' : '100%';
@@ -523,7 +528,7 @@
     info.appendChild(el('div', 'poster-title', item.title));
     if (item.score && item.score !== '\u2014') info.appendChild(el('div', 'poster-score', '\u2605 ' + item.score));
     card.appendChild(info);
-    card.onclick = function () { showDetail(item); };
+    card.onclick = function () { returnFocus = card; showDetail(item); };
     return card;
   }
 
@@ -629,7 +634,7 @@
           $('detail-episodes').innerHTML = '<h3>Episodios</h3>';
           data.episodes.forEach(function (ep) {
             var btn = el('button', 'episode-btn focusable', 'Ep ' + ep.number + ': ' + (ep.title || 'Sin t\u00edtulo'));
-            btn.onclick = function () { resolveAndPlay(item.id, ep.id); };
+            btn.onclick = function () { resolveAndPlay(item.id, ep.id, item.title + ' · Ep ' + ep.number); };
             $('detail-episodes').appendChild(btn);
           });
         }
@@ -648,7 +653,7 @@
     window.Navigation.focus(focused);
   }
 
-  function resolveAndPlay(contentId, seriesContentId) {
+  function resolveAndPlay(contentId, seriesContentId, title) {
     $('detail-play').textContent = 'Resolviendo\u2026';
     window.Magis.resolve(contentId, seriesContentId, function (err, stream) {
       $('detail-play').textContent = '\u25B6 Reproducir';
@@ -657,7 +662,9 @@
         return;
       }
       hideDetail();
-      queue = [{ title: detailItem ? detailItem.title : 'Magis', url: stream.url, headers: stream.headers, mime: stream.mime }];
+      stream.title = title;
+      stream.movie = true;
+      queue = [stream];
       playing = 0;
       playContext = 'catalog';
       currentUrl = stream.url;
@@ -683,7 +690,7 @@
     });
     $('detail-play').onclick = function () {
       if (!detailItem) return;
-      resolveAndPlay(detailItem.id, '');
+      resolveAndPlay(detailItem.id, '', detailItem.title);
     };
     $('detail-close').onclick = hideDetail;
     loadCatalog(catalogRoot);
@@ -706,7 +713,11 @@
   document.addEventListener('keydown', function (e) {
     var key = window.Platform.keyName(e);
     if (!key) { return; }
-    if (fullscreen) { e.preventDefault(); playerKey(key); return; }
+    if (fullscreen) {
+      e.preventDefault();
+      if (window.Movie.active()) { window.Movie.key(key); } else { playerKey(key); }
+      return;
+    }
     var typing = document.activeElement === $('list-url') || document.activeElement === $('catalog-search');
     if (typing && (key === 'imeDone' || key === 'imeCancel')) {
       window.Navigation.focus(document.activeElement === $('catalog-search') ? $('catalog-search-btn') : $('btn-add'));
