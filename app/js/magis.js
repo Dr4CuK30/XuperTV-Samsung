@@ -517,34 +517,40 @@
 
   function detail(contentId, cb) {
     var id = trim(contentId); if (!id) return cb(new Error('no contentId'));
+    var cached = itemCache[id] || null;
+    // Las series responden a type "0"; las películas a "1". Si falla, se prueba el otro.
+    var primaryType = (cached && (cached.kind === 'serie' || cached.type === 'teleplay')) ? '0' : '1';
     ensureSession(function (err) {
       if (err) return cb(err);
-      call('v4/getItemData', { contentId: id, type: '1', sortType: '0', language: 'en', macAddr: FIXED_MAC }, function (dErr, res) {
-        if (dErr) {
-          var cached = itemCache[id];
-          if (cached) return cb(null, { item: cached, episodes: [], seasons: [] });
-          return cb(dErr);
-        }
-        var asset = res && res.assetData;
-        if (!asset) {
-          var c2 = itemCache[id];
-          if (c2) return cb(null, { item: c2, episodes: [], seasons: [] });
-          return cb(new Error('sin datos'));
-        }
-        var item = itemFromAsset(asset, (itemCache[id] || {}).category || '', (itemCache[id] || {}).row || '');
-        if (item) itemCache[item.id] = item;
-        var episodes = [], progs = asset.simpleProgramList || [];
-        for (var i = 0; i < progs.length; i++) {
-          var p = progs[i]; if (!p) continue;
-          episodes.push({ id: trim(p.contentId), title: text(p.name), number: p.seriesNumber != null ? p.seriesNumber : i + 1, duration: text(p.duration) });
-        }
-        var seasons = [], sameSeason = asset.sameSeasonSeriesList || [];
-        for (var s = 0; s < sameSeason.length; s++) {
-          if (sameSeason[s] && trim(sameSeason[s].contentId))
-            seasons.push({ id: trim(sameSeason[s].contentId), number: sameSeason[s].seasonNumber });
-        }
-        cb(null, { item: item, episodes: episodes, seasons: seasons });
-      });
+      var tryCall = function (callType, isRetry) {
+        call('v4/getItemData', { contentId: id, type: callType, sortType: '0', language: 'en', macAddr: FIXED_MAC }, function (dErr, res) {
+          if (dErr && !isRetry) { return tryCall(callType === '1' ? '0' : '1', true); }
+          var fallbackItem = itemCache[id] || cached;
+          if (dErr) { return fallbackItem ? cb(null, { item: fallbackItem, episodes: [], seasons: [] }) : cb(dErr); }
+          var asset = res && res.assetData;
+          if (!asset) { return fallbackItem ? cb(null, { item: fallbackItem, episodes: [], seasons: [] }) : cb(new Error('sin datos')); }
+          var item = itemFromAsset(asset, (itemCache[id] || {}).category || '', (itemCache[id] || {}).row || '');
+          if (item) itemCache[item.id] = item;
+          var episodes = [], progs = asset.simpleProgramList || [];
+          for (var i = 0; i < progs.length; i++) {
+            var p = progs[i]; if (!p || !trim(p.contentId)) continue;
+            episodes.push({
+              id: trim(p.contentId), title: text(p.name),
+              number: (p.seriesNumber == null) ? i + 1 : p.seriesNumber,
+              duration: text(p.duration), quality: text(p.quality),
+              picture: text(p.picture || p.pic || p.image || p.cover || p.posterUrl || p.poster),
+              synopsis: text(p.description || p.desc || p.synopsis || p.shortDescription || p.introduce)
+            });
+          }
+          var seasons = [], sameSeason = asset.sameSeasonSeriesList || [];
+          for (var s = 0; s < sameSeason.length; s++) {
+            if (sameSeason[s] && trim(sameSeason[s].contentId))
+              seasons.push({ id: trim(sameSeason[s].contentId), number: sameSeason[s].seasonNumber });
+          }
+          cb(null, { item: item, episodes: episodes, seasons: seasons });
+        });
+      };
+      tryCall(primaryType, false);
     });
   }
 

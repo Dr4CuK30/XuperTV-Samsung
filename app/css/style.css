@@ -278,6 +278,17 @@ html.text-xlarge .movie-option { font-size: 48px; min-height: 108px; }
 .detail-btn { padding: 14px 36px; font-size: 24px; font-weight: bold; border-radius: 12px; background: #e53e4e; color: #fff; border: 3px solid transparent; }
 .detail-btn:focus { border-color: #fff; outline: none; }
 .detail-btn-secondary { background: #2a2a34; color: #d0d0d8; }
-#detail-episodes h3 { font-size: 26px; margin-bottom: 12px; }
-.episode-btn { display: block; width: 100%; text-align: left; padding: 12px 20px; margin-bottom: 6px; font-size: 22px; background: #1a1a22; border-radius: 10px; border: 2px solid transparent; color: #d0d0d8; }
-.episode-btn:focus { border-color: #e53e4e; background: #22222a; outline: none; }
+/* Serie: temporadas + episodios */
+#detail-series { margin-top: 10px; }
+#season-tabs { display: flex; flex-wrap: wrap; margin-bottom: 18px; }
+#season-tabs .pill { margin: 0 10px 10px 0; height: 50px; font-size: 22px; }
+#episode-heading { font-size: 26px; margin-bottom: 12px; }
+.episode-row { display: flex; align-items: center; width: 100%; text-align: left; padding: 14px 18px; margin-bottom: 8px; background: #1a1a22; border-radius: 12px; border: 3px solid transparent; color: #d0d0d8; }
+.episode-row:focus { border-color: #e53e4e; background: #26262e; outline: none; }
+.episode-num { flex-shrink: 0; width: 70px; font-size: 26px; font-weight: bold; color: #e53e4e; }
+.episode-body { flex: 1; min-width: 0; }
+.episode-name { font-size: 23px; font-weight: bold; color: #f0f0f4; }
+.episode-desc { font-size: 19px; color: #9a9aa2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.episode-dur { flex-shrink: 0; margin-left: 14px; font-size: 20px; color: #8a8a92; }
+html.text-large .episode-name { font-size: 27px; }
+html.text-xlarge .episode-name { font-size: 31px; }

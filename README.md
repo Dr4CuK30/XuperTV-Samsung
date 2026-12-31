@@ -55,19 +55,20 @@ Una app para televisores Samsung que reproduce el catálogo del portal **Magis /
 |---|---|
 | ![Series](docs/screenshots/series.jpg) | ![TV en vivo](docs/screenshots/tv.jpg) |
 
-| Ficha del título | Búsqueda |
+| Ficha de película | Serie: temporadas y episodios |
 |---|---|
-| ![Detalle](docs/screenshots/detalle.jpg) | ![Búsqueda](docs/screenshots/busqueda.jpg) |
+| ![Detalle](docs/screenshots/detalle.jpg) | ![Serie](docs/screenshots/serie.jpg) |
 
-| Ajustes | |
+| Búsqueda | Ajustes |
 |---|---|
-| ![Ajustes](docs/screenshots/ajustes.jpg) | |
+| ![Búsqueda](docs/screenshots/busqueda.jpg) | ![Ajustes](docs/screenshots/ajustes.jpg) |
 
 ## Funcionalidades
 
 - **Barra superior por módulos:** TV en vivo · Destacados · Películas · Series · Kids · Anime · Gratis · Favoritos.
 - **Catálogo** organizado en filas por categoría, con carátulas y calificación; carga priorizando lo que está en pantalla y recuerda lo visto entre sesiones.
-- **Ficha del título** con sinopsis, datos y, en series, lista de episodios.
+- **Ficha del título** con sinopsis y datos.
+- **Series** con navegador de **temporadas y episodios**: elige la temporada arriba y el episodio en la lista.
 - **Reproductor de películas** con barra de avance, saltar adelante/atrás, **idioma**, **subtítulos** y **resolución**.
 - **TV en vivo** con vista previa grande, lista de canales con logo, categorías del portal y favoritos.
 - **Búsqueda** de películas y series.

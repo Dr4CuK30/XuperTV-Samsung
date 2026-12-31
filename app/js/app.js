@@ -26,6 +26,8 @@
   var CATALOG_MAX_AGE = 3 * 24 * 3600 * 1000;
   var CATALOG_FRESH = 6 * 3600 * 1000;
   var detailItem = null;
+  var detailSeasons = [];
+  var episodeCache = {};
 
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -581,36 +583,101 @@
     poster.style.display = art ? '' : 'none';
     var bd = $('detail-backdrop');
     bd.style.backgroundImage = art ? 'url(' + art + ')' : 'none';
-    $('detail-episodes').classList.add('hidden');
-    $('detail-episodes').innerHTML = '';
+    $('detail-series').classList.add('hidden');
+    $('season-tabs').innerHTML = '';
+    $('episode-list').innerHTML = '';
+    detailSeasons = [];
+    episodeCache = {};
+    $('detail-play').textContent = '\u25B6 Reproducir';
     window.Navigation.focus($('detail-play'));
 
-    if (item.kind === 'serie' || item.type === 'teleplay') {
-      window.Magis.detail(item.id, function (err, data) {
-        if (err || !data) return;
-        if (data.item && data.item.synopsis) $('detail-synopsis').textContent = data.item.synopsis;
-        if (data.episodes && data.episodes.length) {
-          $('detail-episodes').classList.remove('hidden');
-          $('detail-episodes').innerHTML = '<h3>Episodios</h3>';
-          data.episodes.forEach(function (ep) {
-            var btn = el('button', 'episode-btn focusable', 'Ep ' + ep.number + ': ' + (ep.title || 'Sin t\u00edtulo'));
-            btn.onclick = function () { resolveAndPlay(item.id, ep.id, item.title + ' · Ep ' + ep.number); };
-            $('detail-episodes').appendChild(btn);
-          });
-        }
-      });
-    } else {
-      window.Magis.detail(item.id, function (err, data) {
-        if (!err && data && data.item && data.item.synopsis) $('detail-synopsis').textContent = data.item.synopsis;
-      });
+    window.Magis.detail(item.id, function (err, data) {
+      if (err || !data || detailItem !== item) { return; }
+      if (data.item && data.item.synopsis) { $('detail-synopsis').textContent = data.item.synopsis; }
+      var eps = data.episodes || [], segs = data.seasons || [];
+      // Es serie solo si hay varios episodios o varias temporadas; una película
+      // a veces trae un único "episodio" (ella misma) y no debe mostrar el selector.
+      if (eps.length > 1 || segs.length > 1) {
+        episodeCache[item.id] = eps;
+        detailSeasons = segs.length ? segs : [{ id: item.id, number: 1 }];
+        renderSeasons(item.id);
+        selectSeason(item.id);
+        $('detail-series').classList.remove('hidden');
+      }
+    });
+  }
+
+  // Serie: pestañas de temporada + lista de episodios (clona el navegador del proyecto base).
+  function renderSeasons(activeId) {
+    $('season-tabs').innerHTML = '';
+    if (detailSeasons.length <= 1) { return; }
+    detailSeasons.forEach(function (s) {
+      var pill = el('button', 'pill focusable' + (s.id === activeId ? ' active' : ''), 'T' + s.number);
+      pill.onclick = function () { selectSeason(s.id); };
+      $('season-tabs').appendChild(pill);
+    });
+  }
+
+  function selectSeason(seasonId) {
+    var tabs = $('season-tabs').children;
+    for (var i = 0; i < tabs.length; i++) {
+      var s = detailSeasons[i];
+      tabs[i].classList.toggle('active', s && s.id === seasonId);
     }
+    if (episodeCache[seasonId]) { renderEpisodes(seasonId, episodeCache[seasonId]); return; }
+    $('episode-list').innerHTML = '';
+    $('episode-list').appendChild(el('div', 'empty', 'Cargando episodios\u2026'));
+    window.Magis.detail(seasonId, function (err, data) {
+      if (err || !data) { $('episode-list').innerHTML = ''; $('episode-list').appendChild(el('div', 'empty', 'No se pudieron cargar los episodios.')); return; }
+      episodeCache[seasonId] = data.episodes || [];
+      renderEpisodes(seasonId, episodeCache[seasonId]);
+    });
+  }
+
+  function seasonNumberOf(seasonId) {
+    for (var i = 0; i < detailSeasons.length; i++) { if (detailSeasons[i].id === seasonId) { return detailSeasons[i].number; } }
+    return null;
+  }
+
+  // Título para el reproductor, sin la temporada que a veces trae el nombre ("Serie T1").
+  function seriesLabel(seasonNumber, epNumber) {
+    var base = (detailItem.title || '').replace(/\s*[-·]?\s*T\d+\s*$/i, '');
+    return base + (seasonNumber ? ' · T' + seasonNumber : '') + ' E' + epNumber;
+  }
+
+  function renderEpisodes(seasonId, episodes) {
+    $('episode-list').innerHTML = '';
+    if (!episodes.length) { $('episode-list').appendChild(el('div', 'empty', 'Sin episodios.')); return; }
+    var sn = seasonNumberOf(seasonId);
+    episodes.forEach(function (ep) {
+      var row = el('button', 'episode-row focusable');
+      row.appendChild(el('span', 'episode-num', 'E' + ep.number));
+      var body = el('div', 'episode-body');
+      body.appendChild(el('div', 'episode-name', 'Episodio ' + ep.number));
+      if (ep.synopsis) { body.appendChild(el('div', 'episode-desc', ep.synopsis)); }
+      row.appendChild(body);
+      if (ep.duration) { row.appendChild(el('span', 'episode-dur', ep.duration)); }
+      var label = seriesLabel(sn, ep.number);
+      row.onclick = function () { resolveAndPlay(ep.id, seasonId, label); };
+      $('episode-list').appendChild(row);
+    });
+  }
+
+  // El botón Reproducir de una serie abre el primer episodio de la temporada activa.
+  function playCurrentSeries() {
+    var active = $('season-tabs').querySelector('.pill.active');
+    var seasonId = detailItem.id;
+    if (active) { var idx = Array.prototype.indexOf.call($('season-tabs').children, active); if (detailSeasons[idx]) { seasonId = detailSeasons[idx].id; } }
+    var eps = episodeCache[seasonId];
+    if (!eps || !eps.length) { return false; }
+    resolveAndPlay(eps[0].id, seasonId, seriesLabel(seasonNumberOf(seasonId), eps[0].number));
+    return true;
   }
 
   function hideDetail() {
     $('detail-overlay').classList.add('hidden');
     detailItem = null;
-    var focused = $('catalog-rows').querySelector('.poster-card.focusable') || tabButton('catalog');
-    window.Navigation.focus(focused);
+    window.Navigation.focus(returnFocus || $('catalog-rows').querySelector('.poster-card.focusable') || rootButton(catalogRoot));
   }
 
   function resolveAndPlay(contentId, seriesContentId, title) {
@@ -641,6 +708,8 @@
     catalogInited = true;
     $('detail-play').onclick = function () {
       if (!detailItem) return;
+      // Serie: reproduce el primer episodio de la temporada activa. Película: el título.
+      if (!$('detail-series').classList.contains('hidden') && playCurrentSeries()) { return; }
       resolveAndPlay(detailItem.id, '', detailItem.title);
     };
     $('detail-close').onclick = hideDetail;
