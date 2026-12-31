@@ -28,6 +28,8 @@
   var detailItem = null;
   var detailSeasons = [];
   var episodeCache = {};
+  var seasonLoading = {};
+  var currentSeasonId = null;
   var detailLoading = false;
 
   function el(tag, cls, text) {
@@ -589,6 +591,8 @@
     $('episode-list').innerHTML = '';
     detailSeasons = [];
     episodeCache = {};
+    seasonLoading = {};
+    currentSeasonId = null;
     setDetailLoading(true);
     window.Navigation.focus($('detail-play'));
 
@@ -606,7 +610,23 @@
         renderSeasons(item.id);
         selectSeason(item.id);
         $('detail-series').classList.remove('hidden');
+        // Precarga en paralelo el resto de temporadas para que cambiar sea instantáneo.
+        detailSeasons.forEach(function (s) { if (s.id !== item.id) { loadSeason(s.id); } });
       }
+    });
+  }
+
+  // Carga los episodios de una temporada una sola vez; las llamadas simultáneas
+  // a la misma temporada comparten la misma petición (dedupe).
+  function loadSeason(seasonId, cb) {
+    if (episodeCache[seasonId]) { if (cb) { cb(episodeCache[seasonId], null); } return; }
+    if (seasonLoading[seasonId]) { if (cb) { seasonLoading[seasonId].push(cb); } return; }
+    seasonLoading[seasonId] = cb ? [cb] : [];
+    window.Magis.detail(seasonId, function (err, data) {
+      var eps = (!err && data && data.episodes) ? data.episodes : [];
+      if (!err && data) { episodeCache[seasonId] = eps; }
+      var cbs = seasonLoading[seasonId] || []; delete seasonLoading[seasonId];
+      for (var i = 0; i < cbs.length; i++) { cbs[i](eps, err); }
     });
   }
 
@@ -631,6 +651,7 @@
   }
 
   function selectSeason(seasonId) {
+    currentSeasonId = seasonId;
     var tabs = $('season-tabs').children;
     for (var i = 0; i < tabs.length; i++) {
       var s = detailSeasons[i];
@@ -639,10 +660,10 @@
     if (episodeCache[seasonId]) { renderEpisodes(seasonId, episodeCache[seasonId]); return; }
     $('episode-list').innerHTML = '';
     $('episode-list').appendChild(el('div', 'empty', 'Cargando episodios\u2026'));
-    window.Magis.detail(seasonId, function (err, data) {
-      if (err || !data) { $('episode-list').innerHTML = ''; $('episode-list').appendChild(el('div', 'empty', 'No se pudieron cargar los episodios.')); return; }
-      episodeCache[seasonId] = data.episodes || [];
-      renderEpisodes(seasonId, episodeCache[seasonId]);
+    loadSeason(seasonId, function (eps, err) {
+      if (currentSeasonId !== seasonId) { return; } // el usuario ya cambió de temporada
+      if (err) { $('episode-list').innerHTML = ''; $('episode-list').appendChild(el('div', 'empty', 'No se pudieron cargar los episodios.')); return; }
+      renderEpisodes(seasonId, eps);
     });
   }
 
