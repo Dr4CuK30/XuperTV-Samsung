@@ -60,6 +60,7 @@
     var curRow = closest(current, 'row-items');
     var curColumn = closest(current, 'nav-column');
     var curInTopbar = !!closestById(current, 'topbar');
+    var curIsStar = current.classList.contains('poster-fav');
 
     var cx = from.left + from.width / 2, cy = from.top + from.height / 2;
 
@@ -72,6 +73,13 @@
         if (candidate === current) { continue; }
         // Moverse de lado nunca entra a la barra superior (solo se llega con ▲).
         if (horizontal && !curInTopbar && closestById(candidate, 'topbar')) { continue; }
+        // La estrella de cada póster es una "capa" aparte: ◀ ▶ navegan entre pósters
+        // (o entre estrellas si ya estás en una), ▼ baja de póster a póster saltando
+        // estrellas, y ▲ enfoca la estrella del póster (y desde ella sube al de arriba).
+        var candIsStar = candidate.classList.contains('poster-fav');
+        if (horizontal && candIsStar !== curIsStar) { continue; }
+        if (!horizontal && direction === 'down' && candIsStar && !curIsStar) { continue; }
+        if (!horizontal && direction === 'up' && candIsStar && curIsStar) { continue; }
         // En horizontal, ◀ ▶ no salen de la fila; en vertical, ▲ ▼ no salen de la
         // columna. opts.free levanta ese límite (para alcanzar el borde/otra zona).
         if (!opts.free) {

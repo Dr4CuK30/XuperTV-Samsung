@@ -253,8 +253,15 @@ html.text-xlarge .movie-option { font-size: 48px; min-height: 108px; }
 .catalog-poster-row { display: flex; padding-top: 10px; white-space: nowrap; }
 .catalog-poster-grid { display: flex; flex-wrap: wrap; }
 
-.poster-card { position: relative; width: 216px; min-width: 216px; margin: 0 16px 16px 0; background: #16161c; border-radius: 12px; overflow: hidden; border: 3px solid transparent; transition: border-color 0.15s, transform 0.15s; flex-shrink: 0; }
-.poster-card:focus { border-color: #e53e4e; transform: scale(1.06); z-index: 2; outline: none; }
+.poster-card { position: relative; width: 216px; min-width: 216px; margin: 0 16px 16px 0; background: #16161c; border-radius: 12px; border: 3px solid transparent; transition: border-color 0.15s, transform 0.15s; flex-shrink: 0; }
+.poster-card:focus-within { border-color: #e53e4e; transform: scale(1.06); z-index: 2; }
+.poster-open { display: block; width: 100%; text-align: left; border-radius: 9px; overflow: hidden; }
+.poster-open:focus { outline: none; }
+/* Estrella rápida en la esquina: visible al enfocar la tarjeta o si ya es favorito. */
+.poster-fav { position: absolute; right: 8px; top: 8px; width: 56px; height: 56px; font-size: 30px; line-height: 50px; text-align: center; color: #fff; background: rgba(10,10,14,.72); border: 3px solid transparent; border-radius: 50%; opacity: 0; transition: opacity .15s; z-index: 3; }
+.poster-card:focus-within .poster-fav, .poster-card.fav .poster-fav { opacity: 1; }
+.poster-card.fav .poster-fav { color: #ffc24b; }
+.poster-fav:focus { opacity: 1; border-color: #fff; background: rgba(20,20,24,.95); outline: none; }
 .poster-img-wrap { position: relative; width: 100%; height: 297px; background: #1a1a22; overflow: hidden; }
 .poster-img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .2s; }
 .poster-img.ready { opacity: 1; }

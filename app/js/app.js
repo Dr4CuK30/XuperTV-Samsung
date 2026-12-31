@@ -79,7 +79,7 @@
       if (screen) { screen.classList.toggle('hidden', id !== name); }
     });
     updateNavActive();
-    if (name === 'catalog') { initCatalog(); window.Navigation.focus($('catalog-rows').querySelector('.poster-card') || rootButton(catalogRoot)); }
+    if (name === 'catalog') { initCatalog(); window.Navigation.focus($('catalog-rows').querySelector('.poster-open') || rootButton(catalogRoot)); }
     else if (name === 'tv') { initLive(); window.Navigation.focus($('tv-channels').querySelector('.ch-main') || $('tv-preview')); }
     else if (name === 'favs') { renderFavs(); window.Navigation.focus($('favs-grid').firstChild || tabButton('favs')); }
     else if (name === 'settings') { window.Navigation.focus($('setting-fontsize') || $('btn-settings')); }
@@ -455,15 +455,27 @@
 
   /* ---------- Cat\u00e1logo Magis ---------- */
   function posterCard(item) {
-    var card = el('button', 'poster-card focusable');
+    var card = el('div', 'poster-card');
+    var open = el('button', 'poster-open focusable');
     var imgWrap = el('div', 'poster-img-wrap');
     if (window.Posters.urlOf(item)) { imgWrap.appendChild(window.Posters.create(item)); }
-    card.appendChild(imgWrap);
+    open.appendChild(imgWrap);
     var info = el('div', 'poster-info');
     info.appendChild(el('div', 'poster-title', item.title));
     if (item.score && item.score !== '\u2014') info.appendChild(el('div', 'poster-score', '\u2605 ' + item.score));
-    card.appendChild(info);
-    card.onclick = function () { returnFocus = card; showDetail(item); };
+    open.appendChild(info);
+    open.onclick = function () { returnFocus = open; showDetail(item); };
+    card.appendChild(open);
+    // Estrella rápida: marca el título como favorito sin abrir la ficha (▲ para enfocarla).
+    var fav = el('button', 'poster-fav focusable', window.Sources.isFav(item) ? '\u2605' : '\u2606');
+    if (window.Sources.isFav(item)) { card.classList.add('fav'); }
+    fav.setAttribute('aria-label', 'Favorito');
+    fav.onclick = function () {
+      var on = window.Sources.toggleFav(item);
+      fav.textContent = on ? '\u2605' : '\u2606';
+      card.classList.toggle('fav', on);
+    };
+    card.appendChild(fav);
     return card;
   }
 
@@ -568,7 +580,7 @@
       window.Posters.reset();
       $('search-results').innerHTML = '';
       $('search-results').appendChild(posterGrid(data.items));
-      var first = $('search-results').querySelector('.poster-card');
+      var first = $('search-results').querySelector('.poster-open');
       if (first) { window.Navigation.focus(first); }
     });
   }
@@ -727,7 +739,7 @@
   function hideDetail() {
     $('detail-overlay').classList.add('hidden');
     detailItem = null;
-    window.Navigation.focus(returnFocus || $('catalog-rows').querySelector('.poster-card.focusable') || rootButton(catalogRoot));
+    window.Navigation.focus(returnFocus || $('catalog-rows').querySelector('.poster-open') || rootButton(catalogRoot));
   }
 
   function resolveAndPlay(contentId, seriesContentId, title) {
