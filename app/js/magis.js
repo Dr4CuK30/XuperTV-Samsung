@@ -49,6 +49,7 @@
   var lastCallAt = 0;
   var RATE_MS = 500;
   var itemCache = {};
+  var typeCache = {};
 
   function trim(v) { return v == null ? '' : String(v).replace(/^\s+|\s+$/g, ''); }
   function text(v) { return v == null ? '' : String(v); }
@@ -172,9 +173,12 @@
           if (rc !== '' && rc !== '0') {
             var err = new Error(action + ' -> ' + rc + ' ' + text(resp.errorMessage));
             err.portalCode = rc;
-            if (rc === GEO_BLOCKED || SESSION_DEAD[rc]) { done = true; return cb(err); }
-            lastErr = err;
-            return onFail();
+            // El host respondió correctamente: un returnCode de negocio (p. ej.
+            // portal100008 "节目不存在") es idéntico en cualquier host, así que
+            // rotar por los demás solo añade viajes de red inútiles. Devolvemos ya.
+            done = true;
+            preferredHost = host;
+            return cb(err);
           }
           done = true;
           preferredHost = host;
@@ -515,16 +519,22 @@
     });
   }
 
-  function detail(contentId, cb) {
+  function detail(contentId, cb, opts) {
+    opts = opts || {};
     var id = trim(contentId); if (!id) return cb(new Error('no contentId'));
     var cached = itemCache[id] || null;
-    // Las series responden a type "0"; las películas a "1". Si falla, se prueba el otro.
-    var primaryType = (cached && (cached.kind === 'serie' || cached.type === 'teleplay')) ? '0' : '1';
+    // type "0" = series, "1" = películas. Orden de preferencia: el que ya funcionó
+    // para este id, luego la pista de quien llama (p. ej. temporadas de una serie),
+    // luego el tipo del catálogo. Si falla, se prueba el otro. Así evitamos gastar
+    // el primer intento cuando ya sabemos que es una serie.
+    var primaryType = typeCache[id] || opts.type ||
+      ((cached && (cached.kind === 'serie' || cached.type === 'teleplay')) ? '0' : '1');
     ensureSession(function (err) {
       if (err) return cb(err);
       var tryCall = function (callType, isRetry) {
         call('v4/getItemData', { contentId: id, type: callType, sortType: '0', language: 'en', macAddr: FIXED_MAC }, function (dErr, res) {
           if (dErr && !isRetry) { return tryCall(callType === '1' ? '0' : '1', true); }
+          if (!dErr) { typeCache[id] = callType; }
           var fallbackItem = itemCache[id] || cached;
           if (dErr) { return fallbackItem ? cb(null, { item: fallbackItem, episodes: [], seasons: [] }) : cb(dErr); }
           var asset = res && res.assetData;

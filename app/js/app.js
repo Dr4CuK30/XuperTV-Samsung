@@ -622,12 +622,13 @@
     if (episodeCache[seasonId]) { if (cb) { cb(episodeCache[seasonId], null); } return; }
     if (seasonLoading[seasonId]) { if (cb) { seasonLoading[seasonId].push(cb); } return; }
     seasonLoading[seasonId] = cb ? [cb] : [];
+    // Son temporadas de una serie: se consultan con type "0" directamente.
     window.Magis.detail(seasonId, function (err, data) {
       var eps = (!err && data && data.episodes) ? data.episodes : [];
       if (!err && data) { episodeCache[seasonId] = eps; }
       var cbs = seasonLoading[seasonId] || []; delete seasonLoading[seasonId];
       for (var i = 0; i < cbs.length; i++) { cbs[i](eps, err); }
-    });
+    }, { type: '0' });
   }
 
   // Mientras se cargan los datos/episodios, Reproducir queda bloqueado con un indicador.
